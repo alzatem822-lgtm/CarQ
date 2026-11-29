@@ -2,6 +2,7 @@ import type { Cobro } from '../dominio/cobro';
 
 export interface SolicitudPasarelaPagos {
   readonly cobroId: number;
+  readonly tokenMedioPago?: string;
   readonly monto: Cobro['tarifaAplicada'];
   readonly referencia: string;
 }
@@ -9,6 +10,8 @@ export interface SolicitudPasarelaPagos {
 export type EstadoPagoPasarela = 'PENDIENTE' | 'APROBADO' | 'RECHAZADO';
 
 export interface ResultadoPasarelaPagos {
+  readonly autorizacion?: string;
+  readonly motivo?: string;
   readonly referencia: string;
   readonly estado: EstadoPagoPasarela;
 }

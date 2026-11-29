@@ -1,6 +1,9 @@
 import { ErrorDominio } from '../../../compartido/errores/error-dominio';
 
+export type MedioPago = 'EFECTIVO' | 'TARJETA_SIMULADA';
+
 export interface DatosPago {
+  medio?: MedioPago;
   id: number | null;
   cobroId: number;
   referencia: string;
@@ -60,6 +63,9 @@ export class Pago {
   }
   get operador() {
     return this.datos.operador;
+  }
+  get medio(): MedioPago {
+    return this.datos.medio ?? 'EFECTIVO';
   }
   get fecha() {
     return new Date(this.datos.fecha);

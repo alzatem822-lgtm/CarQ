@@ -2,7 +2,7 @@ import type { DataSource } from 'typeorm';
 import { esUnicidad } from '../../../compartido/base-datos/restriccion-postgres';
 import { ErrorDominio } from '../../../compartido/errores/error-dominio';
 import { PagoRepository } from '../aplicacion/pago.repository';
-import { Pago } from '../dominio/pago';
+import { type MedioPago, Pago } from '../dominio/pago';
 
 interface FilaPago {
   id: number;
@@ -11,9 +11,10 @@ interface FilaPago {
   monto: number;
   operador: string;
   fecha: Date;
+  medio: MedioPago;
 }
 
-const columnas = 'id, cobro_id, referencia, monto, operador, fecha';
+const columnas = 'id, cobro_id, referencia, monto, operador, fecha, medio';
 
 export class PagoPostgresRepository extends PagoRepository {
   constructor(private readonly origen: Pick<DataSource, 'query'>) {
@@ -31,9 +32,16 @@ export class PagoPostgresRepository extends PagoRepository {
   async guardar(pago: Pago): Promise<Pago> {
     try {
       const [fila]: FilaPago[] = await this.origen.query(
-        `INSERT INTO pago (cobro_id, referencia, monto, operador, fecha)
-         VALUES ($1, $2, $3, $4, $5) RETURNING ${columnas}`,
-        [pago.cobroId, pago.referencia, pago.monto, pago.operador, pago.fecha],
+        `INSERT INTO pago (cobro_id, referencia, monto, operador, fecha, medio)
+         VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${columnas}`,
+        [
+          pago.cobroId,
+          pago.referencia,
+          pago.monto,
+          pago.operador,
+          pago.fecha,
+          pago.medio,
+        ],
       );
       return aPago(fila);
     } catch (error) {
@@ -62,5 +70,6 @@ function aPago(fila: FilaPago): Pago {
     monto: fila.monto,
     operador: fila.operador,
     fecha: fila.fecha,
+    medio: fila.medio,
   });
 }
