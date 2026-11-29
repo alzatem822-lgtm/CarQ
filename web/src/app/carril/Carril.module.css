@@ -1,8 +1,23 @@
+.paginaCarril {
+  padding-block-start: 22px;
+}
+.paginaCarril > :global(.cabecera) {
+  margin-bottom: 14px;
+  flex-wrap: wrap;
+  row-gap: 8px;
+}
+.paginaCarril > :global(.cabecera) :global(.eyebrow) {
+  margin-bottom: 4px;
+}
+.paginaCarril > :global(.cabecera) p {
+  margin-top: 4px;
+}
 .selector {
   max-width: 680px;
+  margin-bottom: 16px;
 }
 .selector legend {
-  margin-bottom: 12px;
+  margin-bottom: 6px;
   color: var(--suave);
   font-size: 12px;
 }
@@ -25,7 +40,7 @@
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 16px 18px;
+  padding: 9px 12px;
   border: 1px solid var(--borde);
   border-radius: 9px;
   background: var(--panel);
@@ -68,18 +83,10 @@
   display: flex;
   transform: rotate(180deg);
 }
-.operacionSeleccionada {
-  margin: 12px 0 26px;
-  color: var(--suave);
-  font-size: 12px;
-}
-.operacionSeleccionada strong {
-  color: var(--oro-claro);
-  font-weight: 500;
-}
 .distribucion {
   display: grid;
   grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
   gap: 20px;
 }
 .lectura,
@@ -90,7 +97,7 @@
   background: var(--panel);
 }
 .lectura {
-  padding: 26px;
+  padding: 18px;
 }
 .encabezadoPanel {
   display: flex;
@@ -126,9 +133,9 @@
 }
 .visor {
   display: flex;
-  min-height: 205px;
-  margin-top: 24px;
-  padding: 24px;
+  min-height: clamp(132px, 26svh, 220px);
+  margin-top: 10px;
+  padding: 6px;
   flex-direction: column;
   align-items: center;
   justify-content: center;
@@ -157,26 +164,50 @@
   color: var(--suave);
   font-size: 12px;
 }
+.resumenCaptura {
+  margin-top: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  background: var(--fondo);
+}
 .datosLectura {
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 22px 0;
-  gap: 16px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  margin: 0;
+  gap: 12px;
 }
 .datosLectura > div + div {
   border-left: 1px solid var(--borde);
-  padding-left: 20px;
+  padding-left: 12px;
 }
-.datosLectura span {
-  display: block;
+.datosLectura dt {
   color: var(--suave);
   font-size: 11px;
 }
-.datosLectura strong {
-  display: block;
-  margin-top: 4px;
-  font-size: 17px;
-  font-weight: 500;
+.datosLectura dd {
+  margin: 2px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+.resultadoCaptura:not(:empty) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 6px;
+  color: var(--suave);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.resultadoCaptura strong[data-resultado="AUTORIZADO"] {
+  color: var(--verde);
+}
+.resultadoCaptura strong[data-resultado="RECHAZADO"] {
+  color: var(--rojo);
+}
+.resultadoCaptura strong[data-resultado="REQUIERE_LECTURA_MANUAL"] {
+  color: var(--oro-claro);
 }
 .pieLectura {
   display: flex;
@@ -198,8 +229,11 @@
 }
 .lateral {
   display: grid;
-  grid-template-rows: auto auto;
+  align-content: start;
   gap: 20px;
+}
+.lateral > :global(.panel-contexto) {
+  margin: 0;
 }
 .panel {
   padding: 26px;
@@ -268,7 +302,6 @@
   }
   .lateral {
     grid-template-columns: 1fr 1fr;
-    grid-template-rows: auto;
   }
   .manual {
     grid-template-columns: 1fr;
@@ -278,7 +311,7 @@
 @media (max-width: 560px) {
   .opcionContenido {
     gap: 10px;
-    padding: 14px 12px;
+    padding: 8px 10px;
   }
   .opcionContenido small {
     display: none;
@@ -310,8 +343,7 @@
   display: flex;
   align-items: center;
   gap: 12px;
-  margin-bottom: 24px;
-  padding: 14px 18px;
+  padding: 7px 12px;
   border: 1px solid var(--borde);
   border-radius: 8px;
   background: var(--panel);
@@ -348,22 +380,25 @@
   font-size: 11px;
 }
 .datosLectura .placaLeida {
-  font-size: 28px;
-  letter-spacing: 2px;
+  font-size: clamp(20px, 3vw, 28px);
+  letter-spacing: 1px;
   overflow-wrap: anywhere;
 }
 .datosLectura .confianzaManual {
   color: var(--oro-claro);
 }
 .avisoManual {
-  margin-bottom: 20px;
-  padding: 14px;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  margin-top: 6px;
+  padding: 4px 8px;
   border: 1px solid #ddbb7040;
   border-radius: 8px;
   background: #ddbb700a;
 }
 .avisoManual p {
-  margin-top: 8px;
   color: var(--oro-claro);
   font-size: 12px;
 }
@@ -375,7 +410,7 @@
 .videoCamara {
   display: block;
   width: 100%;
-  max-height: 360px;
+  height: clamp(125px, 26svh, 220px);
   object-fit: contain;
   border-radius: 6px;
   background: #111;
@@ -387,8 +422,8 @@
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  gap: 12px;
-  margin-top: 16px;
+  gap: 8px;
+  margin-top: 10px;
 }
 .capturaCamara {
   min-width: 0;
@@ -426,4 +461,19 @@
   background: transparent;
   color: var(--texto);
   cursor: pointer;
+}
+
+@media (max-width: 560px) {
+  .paginaCarril {
+    padding-block-start: 14px;
+  }
+  .lectura {
+    padding: 14px;
+  }
+}
+
+@media (max-height: 800px) {
+  .paginaCarril > :global(.cabecera) > div > p {
+    display: none;
+  }
 }

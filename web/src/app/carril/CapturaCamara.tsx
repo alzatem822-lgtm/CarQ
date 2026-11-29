@@ -1,8 +1,14 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { Alerta } from "@/componentes/interfaz/Alerta";
-import { procesarImagenCarril } from "@/lib/carril";
+import { procesarImagenCarril, type EstadoCarril } from "@/lib/carril";
 import { mensajeDeErrorApi } from "@/lib/mensaje-error-api";
 import type { ControlOperacionCarril } from "@/lib/usar-operacion-carril";
 import estilos from "./Carril.module.css";
@@ -11,15 +17,26 @@ function detener(stream: MediaStream | null) {
   stream?.getTracks().forEach((pista) => pista.stop());
 }
 
+const etiquetasResultado = {
+  AUTORIZADO: "Lectura completada",
+  RECHAZADO: "Operación rechazada",
+  REQUIERE_LECTURA_MANUAL: "Revisar lectura",
+} satisfies Record<
+  NonNullable<EstadoCarril["ultimoResultado"]>["resultado"],
+  string
+>;
+
 /** La cámara solo se solicita por acción del operador y nunca envía audio. */
 export function CapturaCamara({
   sentido,
   vehiculoPresente,
   operacion: controlOperacion,
+  resumen,
 }: {
   sentido: "ENTRADA" | "SALIDA";
   vehiculoPresente: boolean | null;
   operacion: ControlOperacionCarril;
+  resumen: ReactNode;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -34,7 +51,10 @@ export function CapturaCamara({
   const [listo, setListo] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [resultado, setResultado] = useState<string | null>(null);
+  const [resultado, setResultado] = useState<{
+    sentido: typeof sentido;
+    detalle: NonNullable<EstadoCarril["ultimoResultado"]>;
+  } | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
   const operacion = sentido === "ENTRADA" ? "entrada" : "salida";
 
@@ -190,7 +210,7 @@ export function CapturaCamara({
         AbortSignal.any([control.signal, AbortSignal.timeout(20000)]),
       );
       if (!control.signal.aborted)
-        setResultado(`${nombre}: ${respuesta.motivo}`);
+        setResultado({ sentido: destino, detalle: respuesta });
     } catch (fallo) {
       if (!control.signal.aborted)
         setError(
@@ -207,8 +227,32 @@ export function CapturaCamara({
     }
   }
 
+  const lecturaActual =
+    resultado?.sentido === sentido ? resultado.detalle : null;
   return (
-    <div className={estilos.capturaCamara} aria-busy={enviando}>
+    <div className={estilos.capturaCamara}>
+      <div className={estilos.resumenCaptura}>
+        {resumen}
+        <div
+          role="status"
+          aria-atomic="true"
+          className={estilos.resultadoCaptura}
+        >
+          {enviando && <p>Procesando captura…</p>}
+          {lecturaActual && (
+            <>
+              <strong data-resultado={lecturaActual.resultado}>
+                {etiquetasResultado[lecturaActual.resultado]}
+              </strong>
+              <p>
+                {sentido === "ENTRADA" ? "Entrada" : "Salida"}:{" "}
+                {lecturaActual.motivo}
+              </p>
+            </>
+          )}
+        </div>
+        {error && <Alerta tono="peligro">{error}</Alerta>}
+      </div>
       <div className={estilos.visor}>
         <video
           ref={video}
@@ -261,10 +305,6 @@ export function CapturaCamara({
           {enviando ? "Procesando captura…" : `Capturar ${operacion}`}
         </button>
       </div>
-      <p className={estilos.nota}>
-        La captura se enviará para {operacion}. El resultado aparecerá aquí y en
-        el estado del carril.
-      </p>
       <label className={estilos.capturaAutomatica}>
         <input
           type="checkbox"
@@ -327,8 +367,6 @@ export function CapturaCamara({
           {enviando ? "Procesando imagen…" : `Enviar imagen para ${operacion}`}
         </button>
       </div>
-      {error && <Alerta tono="peligro">{error}</Alerta>}
-      {resultado && <p role="status">{resultado}</p>}
     </div>
   );
 }

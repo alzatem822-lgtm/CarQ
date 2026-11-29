@@ -73,6 +73,51 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+for (const viewport of [
+  { width: 1366, height: 640 },
+  { width: 390, height: 760 },
+]) {
+  test("CARQ-379: lectura y cámara visibles sin desplazar (" + viewport.width + " px)", async ({ page }) => {
+    await page.setViewportSize(viewport);
+    let lecturaConfirmada = false;
+    await page.route("**/carril/estado", (route) =>
+      route.fulfill({
+        json: {
+          simulacionHabilitada: false,
+          vehiculoPresente: false,
+          sentido: lecturaConfirmada ? "ENTRADA" : null,
+          ultimaLectura: lecturaConfirmada
+            ? { placa: "CAR379", confianza: 0.96, origen: "OCR" }
+            : null,
+          ultimoResultado: null,
+          barrera: { estado: "CERRADA", motivo: null },
+          requiereValidacionManual: false,
+        },
+      }),
+    );
+    await page.route("**/carril/ingreso", async (route) => {
+      lecturaConfirmada = true;
+      await route.fulfill({
+        json: { resultado: "AUTORIZADO", motivo: "Ingreso autorizado" },
+      });
+    });
+
+    await page.goto("/carril");
+    const captura = page.getByRole("region", { name: "Identifica el vehículo" });
+    const boton = captura.getByRole("button", { name: "Capturar entrada" });
+    await captura.getByRole("button", { name: "Activar cámara" }).click();
+    await expect(boton).toBeEnabled();
+    await expect(boton).toBeInViewport({ ratio: 1 });
+    await boton.click();
+    await expect(captura.getByText("Lectura completada")).toBeInViewport();
+    await expect(captura.getByText("CAR379", { exact: true })).toBeInViewport();
+    await expect(captura.getByText(/96\s*%/)).toBeInViewport();
+    await expect(captura.locator("video")).toBeInViewport({ ratio: 1 });
+    await expect(boton).toBeInViewport({ ratio: 1 });
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+}
+
 test("CARQ-157: captura JPEG multipart con JWT y destino según selector", async ({
   page,
 }) => {

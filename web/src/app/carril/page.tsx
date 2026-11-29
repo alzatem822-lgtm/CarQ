@@ -18,6 +18,11 @@ import {
 
 type SentidoCarril = "ENTRADA" | "SALIDA";
 
+const formatoConfianza = new Intl.NumberFormat("es-CO", {
+  style: "percent",
+  maximumFractionDigits: 2,
+});
+
 function LecturaCarril({
   sentido,
   estado,
@@ -32,13 +37,15 @@ function LecturaCarril({
   operacionEnCurso: ControlOperacionCarril;
 }) {
   const operacion = sentido === "ENTRADA" ? "entrada" : "salida";
-  const lectura = error ? null : estado?.ultimaLectura;
+  const lectura =
+    !error && estado?.sentido === sentido ? estado.ultimaLectura : null;
   const sinLectura = cargando
     ? "Consultando…"
     : error
       ? "No disponible"
       : "Sin lectura";
-  const requiereManual = !error && estado?.requiereValidacionManual;
+  const requiereManual =
+    !error && estado?.sentido === sentido && estado.requiereValidacionManual;
   return (
     <section
       className={estilos.lectura}
@@ -46,10 +53,7 @@ function LecturaCarril({
       data-sentido={sentido}
     >
       <header className={estilos.encabezadoPanel}>
-        <div>
-          <span className={estilos.numero}>01 / LECTURA</span>
-          <h2 id="titulo-lectura">Identifica el vehículo</h2>
-        </div>
+        <h2 id="titulo-lectura">Identifica el vehículo</h2>
         <span className={estilos.destino}>Captura de {operacion}</span>
       </header>
       <CapturaCamara
@@ -58,39 +62,41 @@ function LecturaCarril({
         vehiculoPresente={
           error || cargando ? null : (estado?.vehiculoPresente ?? null)
         }
+        resumen={
+          <>
+            <dl
+              className={estilos.datosLectura}
+              role="status"
+              aria-atomic="true"
+            >
+              <div>
+                <dt>Placa detectada</dt>
+                <dd className={lectura ? estilos.placaLeida : undefined}>
+                  {lectura?.placa || sinLectura}
+                </dd>
+              </div>
+              <div>
+                <dt>Confianza</dt>
+                <dd
+                  className={
+                    requiereManual ? estilos.confianzaManual : undefined
+                  }
+                >
+                  {lectura
+                    ? formatoConfianza.format(lectura.confianza)
+                    : sinLectura}
+                </dd>
+              </div>
+            </dl>
+            {requiereManual && (
+              <div className={estilos.avisoManual} role="status">
+                <InsigniaEstado estado="lecturaManual" />
+                <p>Revisa la placa antes de continuar.</p>
+              </div>
+            )}
+          </>
+        }
       />
-      <div
-        className={estilos.datosLectura}
-        role="status"
-        aria-live="polite"
-        aria-atomic="true"
-      >
-        <div>
-          <span>Placa</span>
-          <strong className={lectura ? estilos.placaLeida : undefined}>
-            {lectura?.placa || sinLectura}
-          </strong>
-        </div>
-        <div>
-          <span>Confianza</span>
-          <strong
-            className={requiereManual ? estilos.confianzaManual : undefined}
-          >
-            {lectura
-              ? new Intl.NumberFormat("es-CO", {
-                  style: "percent",
-                  maximumFractionDigits: 2,
-                }).format(lectura.confianza)
-              : sinLectura}
-          </strong>
-        </div>
-      </div>
-      {requiereManual && (
-        <div className={estilos.avisoManual} role="status">
-          <InsigniaEstado estado="lecturaManual" />
-          <p>La lectura requiere validación del operador antes de continuar.</p>
-        </div>
-      )}
     </section>
   );
 }
@@ -101,32 +107,31 @@ export default function CarrilPage() {
   const ocupacion = useOcupacionCarril();
   const operacionEnCurso = useOperacionCarril();
   return (
-    <div className="pagina">
+    <div className={"pagina " + estilos.paginaCarril}>
       <Cabecera
         seccion="OPERACIÓN DEL PARQUEADERO"
         titulo="Control del carril"
         descripcion="Selecciona el sentido y prepara la lectura del vehículo."
       >
-        <span className={estado ? "estado-disponible" : "estado-pendiente"}>
-          {cargando
-            ? "Consultando estado…"
-            : error
-              ? "Estado no disponible"
-              : "Sondeo conectado"}
-        </span>
+        <section
+          className={estilos.conexion}
+          aria-label="Conexión con el carril"
+        >
+          <Icono nombre="carril" size={20} />
+          <div>
+            <p role="status" className={error ? "estado-pendiente" : undefined}>
+              {cargando
+                ? "Consultando presencia del vehículo…"
+                : error
+                  ? "Estado no disponible"
+                  : estado?.vehiculoPresente
+                    ? "Vehículo presente en el carril"
+                    : "Carril libre"}
+            </p>
+            {error && <p>{error}</p>}
+          </div>
+        </section>
       </Cabecera>
-      <section className={estilos.conexion} aria-label="Conexión con el carril">
-        <Icono nombre="carril" size={20} />
-        <p role="status">
-          {cargando
-            ? "Consultando presencia del vehículo…"
-            : (error ??
-              (estado?.vehiculoPresente
-                ? "Vehículo presente en el carril"
-                : "Carril libre"))}
-        </p>
-      </section>
-      {estado?.simulacionHabilitada === true && !error && <PanelSimulacion />}
       <fieldset
         className={estilos.selector}
         disabled={operacionEnCurso.origen !== null}
@@ -164,10 +169,6 @@ export default function CarrilPage() {
           ))}
         </div>
       </fieldset>
-      <p className={estilos.operacionSeleccionada} role="status">
-        Sentido seleccionado:{" "}
-        <strong>{sentido === "ENTRADA" ? "Entrada" : "Salida"}</strong>
-      </p>
       <div className={estilos.distribucion}>
         <LecturaCarril
           operacionEnCurso={operacionEnCurso}
@@ -273,6 +274,9 @@ export default function CarrilPage() {
                   : "Vehículos presentes / capacidad configurada por tipo.")}
             </p>
           </section>
+          {estado?.simulacionHabilitada === true && !error && (
+            <PanelSimulacion />
+          )}
         </div>
       </div>
       <PanelLecturaManual
