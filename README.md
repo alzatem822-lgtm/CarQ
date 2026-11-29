@@ -40,6 +40,15 @@ El comando crea `.env` a partir de `.env.example` si hace falta. Levanta Postgre
 
 En el modo simulado puedes iniciar sesión como operador, usar **Carril** para registrar un vehículo y **Caja** para pagarlo. Como administrador puedes revisar **Administración** y **Consulta**.
 
+### Pago simulado con tarjeta
+
+1. Inicia sesión como operador y abre **Caja**. Busca una placa con un cobro pendiente.
+2. Elige **Pago con tarjeta de prueba**. Visa terminada en `0002` simula un rechazo. Visa `4242` y Mastercard `4444` simulan una aprobación.
+3. Revisa la placa y el importe y confirma. Si se aprueba, el cobro pasa a **Pagado** y se emite el recibo. Si se rechaza, el cobro sigue pendiente y puedes elegir otra tarjeta de prueba o pagar en efectivo.
+4. Usa **Imprimir o guardar en PDF** para conservar el recibo. También puedes consultar el recibo en **Caja** con su referencia.
+
+Las tarjetas son ficticias y el recibo es de demostración. Swagger publica `POST /pagos/tarjeta` y `GET /pagos/tarjeta/{referencia}` bajo **Caja**. Si hay que reenviar una solicitud, conserva el mismo UUID, cobro y tarjeta para recuperar el resultado original.
+
 Para usar el OCR real, configura `LECTOR_PLACAS=http` en `.env`, inicia el servicio con `docker compose --profile ocr up -d --build --wait lpr` y vuelve a ejecutar el comando de arranque. Para detener el MVP conservando el volumen de desarrollo usa `docker compose stop api web db redis mqtt`.
 
 ## Variables de entorno

@@ -4,6 +4,7 @@ import { Cobro } from '../dominio/cobro';
 import { normalizarReferenciaPago, Pago } from '../dominio/pago';
 import { PagoRepository } from './pago.repository';
 import { GuardarPaseDePago } from './guardar-pase-de-pago';
+import { confirmarPagoPendiente } from './confirmar-pago-pendiente';
 import { TransaccionPago } from './transaccion-pago';
 
 export interface SolicitudPago {
@@ -59,7 +60,11 @@ export class RegistrarPagoEfectivo {
 
         const previo = await pagos.buscarPorReferencia(referencia);
         if (previo) {
-          if (previo.cobroId !== solicitud.cobroId) throw referenciaEnUso();
+          if (
+            previo.cobroId !== solicitud.cobroId ||
+            previo.medio !== 'EFECTIVO'
+          )
+            throw referenciaEnUso();
           return { cobro, pago: previo };
         }
 
@@ -71,14 +76,7 @@ export class RegistrarPagoEfectivo {
           operador: solicitud.operador,
           fecha: this.reloj.ahora(),
         });
-        const confirmado = await cobros.actualizarEstado(pagado, 'PENDIENTE');
-        if (!confirmado)
-          throw new ErrorDominio(
-            'ESTADO_COBRO_INVALIDO',
-            'El cobro ya no está pendiente.',
-          );
-
-        return { cobro: confirmado, pago: await pagos.guardar(pago) };
+        return confirmarPagoPendiente({ cobros, pagos }, pagado, pago);
       },
     );
   }

@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { INestApplication } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { DataSource } from 'typeorm';
@@ -629,6 +630,138 @@ describe('API completa con PostgreSQL, bcrypt y JWT reales', () => {
     expect(pagos).toEqual([{ id: primero.body.pago.id, referencia }]);
   });
 
+  describe('pasarela de tarjeta simulada (CARQ-376)', () => {
+    let cobroId: number;
+    const operador = () => ({ Authorization: `Bearer ${tokenOperador}` });
+    const pagar = (referencia: string, tarjetaPrueba = 'visa-aprobada') =>
+      request(servidor())
+        .post('/pagos/tarjeta')
+        .set(operador())
+        .send({ cobroId, referencia, tarjetaPrueba });
+
+    beforeEach(async () => {
+      const [cobro] = await db!.query<{ id: number }[]>(
+        `INSERT INTO cobro
+           (placa, tipo_vehiculo, sede_id, dia_operativo, franja, tarifa_aplicada)
+         SELECT 'TAR375', 'CARRO', id, '2026-11-19', 'DIURNA', 5000
+         FROM sede WHERE nombre = 'Sede principal'
+         RETURNING id`,
+      );
+      cobroId = cobro.id;
+    });
+
+    afterEach(async () => {
+      await db!.query('DELETE FROM intento_pago_tarjeta WHERE cobro_id = $1', [
+        cobroId,
+      ]);
+      await db!.query('DELETE FROM pago WHERE cobro_id = $1', [cobroId]);
+      await db!.query('DELETE FROM cobro WHERE id = $1', [cobroId]);
+    });
+
+    it('aprueba un solo pago concurrente y recupera el recibo original con tarjeta enmascarada', async () => {
+      const referencia = randomUUID();
+      const [primero, repetido] = await Promise.all([
+        pagar(referencia).expect(200),
+        pagar(referencia).expect(200),
+      ]);
+      expect(primero.body).toMatchObject({
+        estado: 'APROBADO',
+        cobro: { id: cobroId, estado: 'PAGADO' },
+        referencia: `tarjeta-${referencia}`,
+        recibo: {
+          placa: 'TAR375',
+          referencia: `tarjeta-${referencia}`,
+          fecha: expect.any(String),
+          monto: 5000,
+          moneda: 'COP',
+          autorizacion: expect.stringMatching(/^SIM-/),
+          marca: 'Visa',
+          ultimosCuatro: '4242',
+          operador: 'operador',
+        },
+      });
+      expect(repetido.body).toEqual(primero.body);
+      const ruta = `/pagos/tarjeta/tarjeta-${referencia}`;
+      await request(servidor())
+        .get(ruta)
+        .set(operador())
+        .expect(200, primero.body);
+      await request(servidor()).get(ruta).set(admin()).expect(403);
+      await request(servidor()).get(ruta).expect(401);
+      await pagar(referencia, 'mastercard-aprobada').expect(422);
+      await expect(
+        db!.query('SELECT monto, medio FROM pago WHERE cobro_id = $1', [
+          cobroId,
+        ]),
+      ).resolves.toEqual([{ monto: 5000, medio: 'TARJETA_SIMULADA' }]);
+    });
+
+    it('persiste el rechazo sin pago ni transición y permite cambiar de medio', async () => {
+      const referencia = randomUUID();
+      const respuesta = await pagar(referencia, 'visa-rechazada').expect(200);
+      expect(respuesta.body).toMatchObject({
+        estado: 'RECHAZADO',
+        motivo: expect.any(String),
+        recibo: null,
+        cobro: { id: cobroId, estado: 'PENDIENTE' },
+      });
+      await pagar(referencia, 'visa-rechazada').expect(200, respuesta.body);
+      await request(servidor())
+        .get(`/pagos/tarjeta/tarjeta-${referencia}`)
+        .set(operador())
+        .expect(200, respuesta.body);
+      await expect(
+        db!.query('SELECT id FROM pago WHERE cobro_id = $1', [cobroId]),
+      ).resolves.toEqual([]);
+      await request(servidor())
+        .post('/pagos/efectivo')
+        .set(operador())
+        .send({ cobroId, referencia: 'efectivo-carq-376' })
+        .expect(200);
+      await expect(
+        db!.query('SELECT medio FROM pago WHERE cobro_id = $1', [cobroId]),
+      ).resolves.toEqual([{ medio: 'EFECTIVO' }]);
+    });
+
+    it('resuelve una carrera entre efectivo y tarjeta con un solo cobro', async () => {
+      const respuestas = await Promise.all([
+        pagar(randomUUID(), 'mastercard-aprobada'),
+        request(servidor())
+          .post('/pagos/efectivo')
+          .set(operador())
+          .send({ cobroId, referencia: 'efectivo-concurrente-carq-376' }),
+      ]);
+      expect(respuestas.map(({ status }) => status).sort()).toEqual([200, 422]);
+      const pagos = await db!.query(
+        'SELECT medio FROM pago WHERE cobro_id = $1',
+        [cobroId],
+      );
+      expect(pagos).toHaveLength(1);
+    });
+
+    it('rechaza propiedades de tarjeta fuera del contrato y referencias desconocidas', async () => {
+      const dto = {
+        cobroId,
+        referencia: randomUUID(),
+        tarjetaPrueba: 'visa-aprobada',
+      };
+      await request(servidor())
+        .post('/pagos/tarjeta')
+        .set(operador())
+        .send({ ...dto, pan: 'dato-no-admitido', monto: 1 })
+        .expect(400);
+      await request(servidor())
+        .post('/pagos/tarjeta')
+        .set(admin())
+        .send(dto)
+        .expect(403);
+      await request(servidor())
+        .get(`/pagos/tarjeta/tarjeta-${dto.referencia}`)
+        .set(operador())
+        .expect(404);
+    });
+  });
+
   describe('anulación de cobros (CARQ-179 a CARQ-181)', () => {
     let cobroId: number;
 
@@ -749,6 +882,8 @@ describe('API completa con PostgreSQL, bcrypt y JWT reales', () => {
       'get /cobros/pendientes',
       'post /cobros/{cobroId}/anulacion',
       'post /pagos/efectivo',
+      'post /pagos/tarjeta',
+      'get /pagos/tarjeta/{referencia}',
       'get /consulta/eventos',
       'get /consulta/cobros',
       'get /carril/ocupacion',

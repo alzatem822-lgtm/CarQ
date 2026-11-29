@@ -1,6 +1,7 @@
 import type { DataSource } from 'typeorm';
 import { ContextoPago, TransaccionPago } from '../aplicacion/transaccion-pago';
 import { CobroPostgresRepository } from './cobro-postgres.repository';
+import { IntentoTarjetaPostgresRepository } from './intento-tarjeta-postgres.repository';
 import { PagoPostgresRepository } from './pago-postgres.repository';
 
 export class TransaccionPagoPostgres extends TransaccionPago {
@@ -20,6 +21,7 @@ export class TransaccionPagoPostgres extends TransaccionPago {
         cobro,
         cobros,
         pagos: new PagoPostgresRepository(gestor),
+        intentosTarjeta: new IntentoTarjetaPostgresRepository(gestor),
       });
     });
   }

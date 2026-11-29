@@ -33,11 +33,65 @@ import { GenerarCobro } from './aplicacion/generar-cobro';
 import { RegistroEstrategiasTarifa } from './dominio/estrategia-tarifa';
 import { tarifaCarro, tarifaMoto } from './dominio/tarifa-por-franja';
 import { CobroPostgresRepository } from './infraestructura/cobro-postgres.repository';
+import { PagoTarjetaController } from './adaptadores-entrada/pago-tarjeta.controller';
+import { IntentoTarjetaRepository } from './aplicacion/intento-tarjeta.repository';
+import type { PasarelaPagos } from './aplicacion/pasarela-pagos';
+import { PagoTarjetaSimulada } from './aplicacion/pago-tarjeta-simulada';
+import { IntentoTarjetaPostgresRepository } from './infraestructura/intento-tarjeta-postgres.repository';
+import { PasarelaPagosSimulada } from './infraestructura/pasarela-pagos-simulada';
+
+const PASARELA_PAGOS = Symbol('PASARELA_PAGOS');
 
 @Module({
   imports: [AccesoModule, ConfiguracionModule],
-  controllers: [CajaController, AnulacionCobroController],
+  controllers: [
+    CajaController,
+    AnulacionCobroController,
+    PagoTarjetaController,
+  ],
   providers: [
+    {
+      provide: IntentoTarjetaRepository,
+      useFactory: (origen: DataSource) =>
+        new IntentoTarjetaPostgresRepository(origen),
+      inject: [DataSource],
+    },
+    {
+      provide: PASARELA_PAGOS,
+      useFactory: (intentos: IntentoTarjetaRepository) =>
+        new PasarelaPagosSimulada(intentos),
+      inject: [IntentoTarjetaRepository],
+    },
+    {
+      provide: PagoTarjetaSimulada,
+      useFactory: (
+        transaccion: TransaccionPago,
+        cobros: CobroRepository,
+        pagos: PagoRepository,
+        intentos: IntentoTarjetaRepository,
+        pasarela: PasarelaPagos,
+        reloj: Reloj,
+        guardarPase: GuardarPaseDePago,
+      ) =>
+        new PagoTarjetaSimulada(
+          transaccion,
+          cobros,
+          pagos,
+          intentos,
+          pasarela,
+          reloj,
+          guardarPase,
+        ),
+      inject: [
+        TransaccionPago,
+        CobroRepository,
+        PagoRepository,
+        IntentoTarjetaRepository,
+        PASARELA_PAGOS,
+        Reloj,
+        GuardarPaseDePago,
+      ],
+    },
     {
       provide: AnularCobro,
       useFactory: (cobros: CobroRepository) => new AnularCobro(cobros),
