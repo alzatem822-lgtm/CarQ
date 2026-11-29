@@ -95,3 +95,95 @@
     grid-template-columns: 1fr;
   }
 }
+
+.pasarela {
+  border-top: 1px solid var(--borde);
+  padding-top: 16px;
+  margin-top: 20px;
+}
+
+.pasarela h3 {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.pasarela p {
+  margin: 10px 0;
+}
+
+.campoTarjeta {
+  display: grid;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.campoTarjeta select {
+  width: 100%;
+  background: var(--fondo);
+  color: var(--texto);
+  color-scheme: dark;
+  border: 1px solid var(--borde);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
+
+.acciones {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.consultaRecibo,
+.recibo {
+  margin-top: 24px;
+  max-width: 48rem;
+}
+
+.recibo {
+  background: var(--panel);
+  border: 1px solid var(--borde);
+  border-radius: 12px;
+  padding: clamp(18px, 3vw, 28px);
+  overflow-wrap: anywhere;
+  scroll-margin-top: 16px;
+}
+
+.recibo h2 {
+  font-size: 18px;
+}
+
+.recibo .importe {
+  margin: 8px 0;
+  font-size: 22px;
+}
+
+@media print {
+  :global(body):has(.recibo) :global(*) {
+    visibility: hidden;
+  }
+
+  :global(body):has(.recibo) .recibo,
+  :global(body):has(.recibo) .recibo :global(*) {
+    visibility: visible;
+  }
+
+  .recibo {
+    position: absolute;
+    inset: 0 0 auto;
+    max-width: none;
+    margin: 0;
+    padding: 24px;
+    background: white;
+    color: black;
+    border: 0;
+  }
+
+  .recibo dt,
+  .recibo .importe {
+    color: black;
+  }
+
+  .recibo .acciones {
+    display: none;
+  }
+}

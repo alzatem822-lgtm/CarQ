@@ -8,10 +8,16 @@ import {
   buscarPendientes,
   monedaCaja,
   registrarPagoEfectivo,
+  registrarPagoTarjeta,
+  type ReciboTarjeta as DatosRecibo,
+  type TarjetaPrueba,
   type CobroCaja,
   type ResultadoPagoCaja,
 } from "@/lib/caja";
 import { mensajeDeErrorApi } from "@/lib/mensaje-error-api";
+import { PasarelaTarjeta } from "./PasarelaTarjeta";
+import { ReciboTarjeta } from "./ReciboTarjeta";
+import { ConsultarRecibo, guardarReferenciaTarjeta } from "./ConsultarRecibo";
 import { DetalleCobro } from "./DetalleCobro";
 import estilos from "./Caja.module.css";
 
@@ -29,6 +35,11 @@ export default function CajaPage() {
   const [confirmacion, setConfirmacion] = useState<ResultadoPagoCaja | null>(
     null,
   );
+  const [recibo, setRecibo] = useState<DatosRecibo | null>(null);
+  const [referenciaTarjeta, setReferenciaTarjeta] = useState<string | null>(
+    null,
+  );
+  const referenciasTarjeta = useRef(new Map<string, string>());
   const solicitud = useRef<AbortController | null>(null);
   const enviandoPago = useRef(false);
   const referencias = useRef(new Map<number, string>());
@@ -43,6 +54,8 @@ export default function CajaPage() {
     seleccionar(null);
     setErrorPago(null);
     setConfirmacion(null);
+    setRecibo(null);
+    setReferenciaTarjeta(null);
     setError(null);
     const valor = placa.trim().toUpperCase();
     if (!/^[A-Z]{3}[0-9]{2}[A-Z0-9]$/.test(valor)) {
@@ -83,6 +96,7 @@ export default function CajaPage() {
     referencias.current.set(id, referencia);
     enviandoPago.current = true;
     setProcesando(true);
+    setReferenciaTarjeta(null);
     setErrorPago(null);
     try {
       const confirmado = await registrarPagoEfectivo(id, referencia);
@@ -102,11 +116,48 @@ export default function CajaPage() {
     }
   }
 
+  async function pagarTarjeta(tarjeta: TarjetaPrueba) {
+    if (enviandoPago.current || seleccion?.estado !== "PENDIENTE") return;
+    const id = seleccion.id;
+    const clave = id + ":" + tarjeta;
+    const referencia =
+      referenciasTarjeta.current.get(clave) ?? crypto.randomUUID();
+    referenciasTarjeta.current.set(clave, referencia);
+    enviandoPago.current = true;
+    setProcesando(true);
+    setErrorPago(null);
+    const numero = "tarjeta-" + referencia;
+    setReferenciaTarjeta(numero);
+    guardarReferenciaTarjeta(numero);
+    try {
+      const resultado = await registrarPagoTarjeta(id, referencia, tarjeta);
+      if (!resultado.recibo) {
+        setErrorPago(
+          resultado.motivo ?? "La tarjeta de prueba rechazó el pago.",
+        );
+        return;
+      }
+      seleccionar(resultado.cobro);
+      setRecibo(resultado.recibo);
+      setCobros((pendientes) => pendientes.filter((cobro) => cobro.id !== id));
+    } catch (error) {
+      setErrorPago(
+        mensajeDeErrorApi(
+          error,
+          "No pudimos confirmar el resultado. Consulta la referencia o reintenta con la misma tarjeta.",
+        ),
+      );
+    } finally {
+      enviandoPago.current = false;
+      setProcesando(false);
+    }
+  }
+
   return (
     <div className="pagina">
       <Cabecera
         titulo="Caja"
-        descripcion="Consulta cobros pendientes y registra pagos en efectivo."
+        descripcion="Consulta cobros pendientes y registra pagos en efectivo o con tarjeta de prueba."
       />
       <div className={estilos.paneles}>
         <section className={estilos.panel} aria-labelledby="titulo-busqueda">
@@ -134,11 +185,14 @@ export default function CajaPage() {
             </p>
           )}
           {error && <Alerta tono="peligro">{error}</Alerta>}
-          {estado === "resultado" && cobros.length === 0 && !confirmacion && (
-            <p className={estilos.estado} role="status">
-              La placa {placaConsultada} no tiene cobros pendientes.
-            </p>
-          )}
+          {estado === "resultado" &&
+            cobros.length === 0 &&
+            !confirmacion &&
+            !recibo && (
+              <p className={estilos.estado} role="status">
+                La placa {placaConsultada} no tiene cobros pendientes.
+              </p>
+            )}
           {cobros.length > 0 && (
             <ul
               className={estilos.lista}
@@ -155,6 +209,8 @@ export default function CajaPage() {
                       seleccionar(cobro);
                       setErrorPago(null);
                       setConfirmacion(null);
+                      setRecibo(null);
+                      setReferenciaTarjeta(null);
                     }}
                   >
                     <span>
@@ -186,10 +242,19 @@ export default function CajaPage() {
                 </button>
               </form>
             )}
+            {seleccion.estado === "PENDIENTE" && (
+              <PasarelaTarjeta
+                key={seleccion.id}
+                cobro={seleccion}
+                pagar={pagarTarjeta}
+                procesando={procesando}
+              />
+            )}
             {errorPago && (
               <Alerta tono="peligro">
                 <strong>El pago no se pudo confirmar.</strong>
                 <p>{errorPago}</p>
+                {referenciaTarjeta && <p>Referencia {referenciaTarjeta}</p>}
               </Alerta>
             )}
             {confirmacion && (
@@ -204,6 +269,8 @@ export default function CajaPage() {
           </DetalleCobro>
         )}
       </div>
+      <ConsultarRecibo mostrarRecibo={setRecibo} />
+      {recibo && <ReciboTarjeta recibo={recibo} />}
     </div>
   );
 }
