@@ -74,14 +74,7 @@ export function PanelLecturaManual({
 
   return (
     <section className={estilos.manual} aria-labelledby="titulo-manual">
-      <div>
-        <span className={estilos.numero}>04 / VALIDACIÓN</span>
-        <h2 id="titulo-manual">Lectura manual</h2>
-        <p className={estilos.descripcion}>
-          Revisa la placa sugerida o digítala para confirmar la {destino}. Se
-          comprobarán los cupos, la estancia y los cobros correspondientes.
-        </p>
-      </div>
+      <h3 id="titulo-manual">Lectura manual</h3>
       <form onSubmit={(evento) => void confirmar(evento)} aria-busy={enviando}>
         <div className={estilos.controlesManuales}>
           <label htmlFor="placa-manual">
@@ -107,15 +100,15 @@ export function PanelLecturaManual({
           <button
             type="submit"
             className="boton-secundario"
+            aria-label={
+              enviando ? "Confirmando placa…" : "Confirmar placa para " + destino
+            }
             disabled={operacion.origen !== null || !placa.trim()}
           >
-            {enviando
-              ? "Confirmando placa…"
-              : `Confirmar placa para ${destino}`}
+            {enviando ? "Confirmando…" : "Confirmar"}
           </button>
           <p id="ayuda-lectura-manual" className={estilos.nota}>
-            La confirmación quedará registrada como lectura manual con tu
-            usuario.
+            Se registra como lectura manual con tu usuario.
           </p>
         </div>
         {error && <Alerta tono="peligro">{error}</Alerta>}
