@@ -79,6 +79,7 @@ describe('POST /carril/simulacion/llegada', () => {
     expect(await estado.obtener()).toEqual({
       ...estadoCarrilInicial(),
       vehiculoPresente: true,
+      idLlegadaSimulada: expect.any(String),
     });
     expect(swagger.paths['/carril/simulacion/llegada']?.post).toMatchObject({
       operationId: 'simularLlegada',

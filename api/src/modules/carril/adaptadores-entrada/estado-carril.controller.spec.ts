@@ -71,11 +71,16 @@ describe('GET /carril/estado', () => {
       documento.body.components.schemas.EstadoCarrilRespuestaDto.properties
         .ultimoResultado,
     ).toMatchObject({ nullable: true });
+    expect(
+      documento.body.components.schemas.EstadoCarrilRespuestaDto.properties
+        .idLlegadaSimulada,
+    ).toMatchObject({ type: 'string', format: 'uuid' });
   });
 
   it('devuelve la lectura, resultado y motivos actuales sin modificar el estado', async () => {
     const actual: EstadoCarril = {
       vehiculoPresente: true,
+      idLlegadaSimulada: 'e6eea95e-6d50-457c-988a-40f318dc7b24',
       sentido: 'SALIDA',
       ultimaLectura: { placa: 'ABC123', confianza: 0.95, origen: 'SIMULADO' },
       ultimoResultado: { resultado: 'RECHAZADO', motivo: 'Cobro pendiente' },
