@@ -10,10 +10,19 @@ describe('SensorSimulado', () => {
 
     await sensor.notificarPresencia(true);
 
-    expect(await estadoCarril.obtener()).toEqual({
+    const primera = await estadoCarril.obtener();
+    expect(primera).toEqual({
       ...estadoCarrilInicial(),
       vehiculoPresente: true,
+      idLlegadaSimulada: expect.any(String),
     });
+
+    await sensor.notificarPresencia(true);
+
+    const segunda = await estadoCarril.obtener();
+    expect(segunda.vehiculoPresente).toBe(true);
+    expect(segunda.idLlegadaSimulada).toEqual(expect.any(String));
+    expect(segunda.idLlegadaSimulada).not.toBe(primera.idLlegadaSimulada);
   });
 
   it.each([true, false])(
@@ -36,6 +45,7 @@ describe('SensorSimulado', () => {
       expect(await estadoCarril.obtener()).toEqual({
         ...anterior,
         vehiculoPresente: presente,
+        ...(presente ? { idLlegadaSimulada: expect.any(String) } : {}),
       });
       expect(anterior.vehiculoPresente).toBe(!presente);
     },

@@ -17,6 +17,7 @@ export function consultarOcupacionCarril(
 export interface EstadoCarril {
   readonly simulacionHabilitada: boolean;
   readonly vehiculoPresente: boolean;
+  readonly idLlegadaSimulada?: string;
   readonly sentido: "ENTRADA" | "SALIDA" | null;
   readonly ultimaLectura: {
     readonly placa: string;

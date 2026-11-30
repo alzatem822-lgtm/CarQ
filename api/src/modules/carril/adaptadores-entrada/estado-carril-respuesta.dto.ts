@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RESULTADOS_EVENTO, type ResultadoEvento } from '../dominio/evento';
 import type {
   EstadoBarrera,
@@ -42,6 +42,13 @@ export class EstadoCarrilRespuestaDto {
 
   @ApiProperty({ example: false })
   vehiculoPresente!: boolean;
+
+  @ApiPropertyOptional({
+    type: String,
+    format: 'uuid',
+    description: 'Identificador de la última llegada registrada por el sensor simulado.',
+  })
+  idLlegadaSimulada?: string;
 
   @ApiProperty({ type: String, enum: ['ENTRADA', 'SALIDA'], nullable: true })
   sentido!: SentidoCarril | null;

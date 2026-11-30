@@ -6,7 +6,7 @@ import { mensajeDeErrorApi } from "@/lib/mensaje-error-api";
 import { Alerta } from "@/componentes/interfaz/Alerta";
 
 /** Disponible únicamente cuando el servidor habilita el sensor simulado. */
-export function PanelSimulacion() {
+export function PanelSimulacion({ bloqueada }: { bloqueada: boolean }) {
   const solicitud = useRef<AbortController | null>(null);
   const [enviando, setEnviando] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -15,7 +15,7 @@ export function PanelSimulacion() {
   useEffect(() => () => solicitud.current?.abort(), []);
 
   async function simular() {
-    if (solicitud.current) return;
+    if (bloqueada || solicitud.current) return;
     const control = new AbortController();
     solicitud.current = control;
     setEnviando(true);
@@ -62,7 +62,7 @@ export function PanelSimulacion() {
         <button
           type="button"
           className="boton-secundario"
-          disabled={enviando}
+          disabled={enviando || bloqueada}
           onClick={() => void simular()}
         >
           {enviando ? "Simulando llegada…" : "Simular llegada de vehículo"}
