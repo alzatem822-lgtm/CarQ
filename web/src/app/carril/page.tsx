@@ -63,14 +63,19 @@ function LecturaCarril({
           error || cargando ? null : (estado?.vehiculoPresente ?? null)
         }
         idLlegadaSimulada={estado?.idLlegadaSimulada}
-        validacionManual={
+        lecturaContinuaHabilitada={!error && estado?.lecturaContinuaHabilitada === true}
+        validacionManual={(placaEnVivo) => (
           <PanelLecturaManual
             key={sentido}
             sentido={sentido}
-            sugerida={requiereManual ? (lectura?.placa ?? "") : ""}
+            sugerida={
+              placaEnVivo === undefined
+                ? (requiereManual ? (lectura?.placa ?? "") : "")
+                : (placaEnVivo ?? "")
+            }
             operacion={operacionEnCurso}
           />
-        }
+        )}
         resumen={
           <>
             <dl

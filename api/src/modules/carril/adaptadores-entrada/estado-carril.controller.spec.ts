@@ -13,7 +13,7 @@ import { ConfiguracionSistema } from '../../../compartido/configuracion/configur
 describe('GET /carril/estado', () => {
   let app: INestApplication;
   const estado = new EstadoCarrilEnMemoriaStore();
-  const configuracion = { obtener: jest.fn(() => 'simulado') };
+  const configuracion = { obtener: jest.fn<string, [string]>().mockReturnValue('simulado') };
 
   beforeAll(async () => {
     const modulo = await Test.createTestingModule({
@@ -110,6 +110,20 @@ describe('GET /carril/estado', () => {
       expect(obtener).not.toHaveBeenCalled();
     },
   );
+
+  it('habilita la lectura en vivo con OCR y sensor simulado', async () => {
+    configuracion.obtener.mockImplementation((clave) =>
+      clave === 'LECTOR_PLACAS' ? 'http' : 'simulado',
+    );
+    await request(app.getHttpServer())
+      .get('/carril/estado')
+      .set('Authorization', 'Bearer operador')
+      .expect(200, {
+        ...estadoCarrilInicial(),
+        simulacionHabilitada: true,
+        lecturaContinuaHabilitada: true,
+      });
+  });
 
   it('informa que la simulación no está habilitada con sensor MQTT', async () => {
     configuracion.obtener.mockReturnValue('mqtt');

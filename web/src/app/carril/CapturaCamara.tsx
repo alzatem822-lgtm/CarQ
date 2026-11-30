@@ -8,10 +8,22 @@ import {
   type ReactNode,
 } from "react";
 import { Alerta } from "@/componentes/interfaz/Alerta";
-import { procesarImagenCarril, type EstadoCarril } from "@/lib/carril";
+import {
+  leerImagenCarril,
+  procesarImagenCarril,
+  type EstadoCarril,
+  type LecturaEnVivo,
+} from "@/lib/carril";
 import { mensajeDeErrorApi } from "@/lib/mensaje-error-api";
 import type { ControlOperacionCarril } from "@/lib/usar-operacion-carril";
+import { capturarFotograma } from "./capturar-fotograma";
 import estilos from "./Carril.module.css";
+
+const INTERVALO_LECTURA_MS = 1500;
+const formatoConfianzaEnVivo = new Intl.NumberFormat("es-CO", {
+  style: "percent",
+  maximumFractionDigits: 1,
+});
 
 function detener(stream: MediaStream | null) {
   stream?.getTracks().forEach((pista) => pista.stop());
@@ -31,6 +43,7 @@ export function CapturaCamara({
   sentido,
   vehiculoPresente,
   idLlegadaSimulada,
+  lecturaContinuaHabilitada,
   operacion: controlOperacion,
   resumen,
   validacionManual,
@@ -38,9 +51,10 @@ export function CapturaCamara({
   sentido: "ENTRADA" | "SALIDA";
   vehiculoPresente: boolean | null;
   idLlegadaSimulada?: string;
+  lecturaContinuaHabilitada: boolean;
   operacion: ControlOperacionCarril;
   resumen: ReactNode;
-  validacionManual: ReactNode;
+  validacionManual: (placaEnVivo: string | null | undefined) => ReactNode;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -60,12 +74,18 @@ export function CapturaCamara({
     detalle: NonNullable<EstadoCarril["ultimoResultado"]>;
   } | null>(null);
   const [archivo, setArchivo] = useState<File | null>(null);
+  const [lecturaEnVivo, setLecturaEnVivo] = useState<LecturaEnVivo | null>(null);
+  const [errorEnVivo, setErrorEnVivo] = useState<string | null>(null);
   const operacion = sentido === "ENTRADA" ? "entrada" : "salida";
 
   // El sensor físico usa el paso de libre a ocupado. El simulador identifica
   // cada llegada, aunque el carril siga ocupado entre dos capturas.
   const presenciaActual =
-    vehiculoPresente === true ? (idLlegadaSimulada ?? true) : null;
+    vehiculoPresente === true
+      ? (idLlegadaSimulada ?? (lecturaContinuaHabilitada ? null : true))
+      : null;
+  const mostrarLecturaEnVivo = lecturaContinuaHabilitada && automatica && fase === "activa";
+  const leerEnVivo = mostrarLecturaEnVivo && listo && controlOperacion.origen === null;
 
   const comprobarCapturaAutomatica = useEffectEvent(() => {
     if (vehiculoPresente === false && presenciaAtendida.current === true)
@@ -106,12 +126,51 @@ export function CapturaCamara({
     [],
   );
 
+  useEffect(() => {
+    if (!leerEnVivo) return;
+    const control = new AbortController();
+    let temporizador: ReturnType<typeof setTimeout>;
+
+    async function leerFotograma() {
+      const visor = video.current;
+      if (visor && stream.current?.active && document.visibilityState === "visible") {
+        try {
+          const imagen = await capturarFotograma(visor);
+          if (control.signal.aborted) return;
+          const lectura = await leerImagenCarril(
+            imagen,
+            AbortSignal.any([control.signal, AbortSignal.timeout(7000)]),
+          );
+          if (!control.signal.aborted) {
+            setLecturaEnVivo(lectura);
+            setErrorEnVivo(null);
+          }
+        } catch (fallo) {
+          if (!control.signal.aborted) {
+            setLecturaEnVivo(null);
+            setErrorEnVivo(mensajeDeErrorApi(fallo, "No se pudo leer la placa en vivo."));
+          }
+        }
+      }
+      if (!control.signal.aborted)
+        temporizador = setTimeout(() => void leerFotograma(), INTERVALO_LECTURA_MS);
+    }
+
+    void leerFotograma();
+    return () => {
+      control.abort();
+      clearTimeout(temporizador);
+    };
+  }, [leerEnVivo]);
+
   function apagar() {
     generacion.current++;
     detener(stream.current);
     stream.current = null;
     if (video.current) video.current.srcObject = null;
     setListo(false);
+    setLecturaEnVivo(null);
+    setErrorEnVivo(null);
     setFase("apagada");
   }
 
@@ -188,32 +247,9 @@ export function CapturaCamara({
     setError(null);
     setResultado(null);
     try {
-      let imagen: Blob;
-      if (imagenSeleccionada) {
-        imagen = imagenSeleccionada;
-      } else {
-        if (!visor) throw new Error("Video no disponible");
-        if (!visor.videoWidth || !visor.videoHeight)
-          throw new Error("Fotograma no disponible");
-        const lienzo = document.createElement("canvas");
-        const escala = Math.min(
-          1,
-          1280 / Math.max(visor.videoWidth, visor.videoHeight),
-        );
-        lienzo.width = Math.round(visor.videoWidth * escala);
-        lienzo.height = Math.round(visor.videoHeight * escala);
-        const contexto = lienzo.getContext("2d");
-        if (!contexto) throw new Error("No se pudo capturar");
-        contexto.drawImage(visor, 0, 0, lienzo.width, lienzo.height);
-        imagen = await new Promise<Blob>((resolver, rechazar) => {
-          lienzo.toBlob(
-            (blob) =>
-              blob ? resolver(blob) : rechazar(new Error("Captura vacía")),
-            "image/jpeg",
-            0.85,
-          );
-        });
-      }
+      const origen = imagenSeleccionada ?? visor;
+      if (!origen) throw new Error("Video no disponible");
+      const imagen = origen instanceof Blob ? origen : await capturarFotograma(origen);
       if (control.signal.aborted) return;
       const respuesta = await procesarImagenCarril(
         destino,
@@ -243,7 +279,24 @@ export function CapturaCamara({
   return (
     <div className={estilos.capturaCamara}>
       <div className={estilos.resumenCaptura}>
-        {resumen}
+        {mostrarLecturaEnVivo ? (
+          <dl className={estilos.datosLectura} role="status" aria-atomic="true">
+            <div>
+              <dt>Placa en cámara</dt>
+              <dd className={lecturaEnVivo?.placa ? estilos.placaLeida : undefined}>
+                {lecturaEnVivo?.placa ?? (errorEnVivo ? "No disponible" : "Buscando placa…")}
+              </dd>
+            </div>
+            <div>
+              <dt>Confianza</dt>
+              <dd>
+                {lecturaEnVivo?.placa
+                  ? formatoConfianzaEnVivo.format(lecturaEnVivo.confianza)
+                  : "—"}
+              </dd>
+            </div>
+          </dl>
+        ) : resumen}
         <div
           role="status"
           aria-atomic="true"
@@ -263,6 +316,9 @@ export function CapturaCamara({
           )}
         </div>
         {error && <Alerta tono="peligro">{error}</Alerta>}
+        {mostrarLecturaEnVivo && errorEnVivo && !error && (
+          <Alerta tono="peligro">{errorEnVivo}</Alerta>
+        )}
       </div>
       <div className={estilos.fuenteCaptura}>
         <div className={estilos.visor}>
@@ -318,22 +374,27 @@ export function CapturaCamara({
           </button>
         </div>
       </div>
-      {validacionManual}
+      {validacionManual(mostrarLecturaEnVivo ? (lecturaEnVivo?.placa ?? null) : undefined)}
       <div className={estilos.opcionesCaptura}>
         <label className={estilos.capturaAutomatica}>
           <input
             type="checkbox"
             checked={automatica}
-            onChange={(evento) => setAutomatica(evento.target.checked)}
+            onChange={(evento) => {
+              setAutomatica(evento.target.checked);
+              setLecturaEnVivo(null);
+              setErrorEnVivo(null);
+            }}
             aria-describedby="ayuda-captura-automatica"
           />
-          Captura automática al detectar vehículo
+          {lecturaContinuaHabilitada
+            ? "Lectura automática de placas"
+            : "Captura automática al detectar vehículo"}
         </label>
         <p id="ayuda-captura-automatica" className={estilos.nota}>
-          Con la cámara activa se enviará una captura de {operacion} por presencia
-          detectada. Para probar otro vehículo con el simulador, vuelve a pulsar
-          «Simular llegada de vehículo». Los errores no se reintentan
-          automáticamente.
+          {lecturaContinuaHabilitada
+            ? 'La placa se actualiza al cambiar el vehículo frente a la cámara. Usa «Capturar ' + operacion + '» para registrar la operación.'
+            : 'La cámara captura cuando recibe la señal de presencia. En el simulador, pulsa «Simular llegada de vehículo» por cada llegada.'}
         </p>
         <div className={estilos.cargaImagen}>
           <label htmlFor="imagen-alternativa">Imagen alternativa</label>
