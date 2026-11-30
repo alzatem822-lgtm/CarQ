@@ -62,6 +62,7 @@ function LecturaCarril({
         vehiculoPresente={
           error || cargando ? null : (estado?.vehiculoPresente ?? null)
         }
+        idLlegadaSimulada={estado?.idLlegadaSimulada}
         validacionManual={
           <PanelLecturaManual
             key={sentido}
@@ -282,7 +283,7 @@ export default function CarrilPage() {
             </p>
           </section>
           {estado?.simulacionHabilitada === true && !error && (
-            <PanelSimulacion />
+            <PanelSimulacion bloqueada={operacionEnCurso.origen !== null} />
           )}
         </div>
       </div>

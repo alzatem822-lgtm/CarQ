@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { EstadoCarrilStore } from '../aplicacion/estado-carril.store';
 import { SensorPresencia } from '../aplicacion/sensor-presencia';
 
@@ -13,6 +14,7 @@ export class SensorSimulado extends SensorPresencia {
     await this.estadoCarril.guardar({
       ...estado,
       vehiculoPresente: presente,
+      ...(presente ? { idLlegadaSimulada: randomUUID() } : {}),
     });
   }
 }

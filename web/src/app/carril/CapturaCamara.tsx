@@ -30,12 +30,14 @@ const etiquetasResultado = {
 export function CapturaCamara({
   sentido,
   vehiculoPresente,
+  idLlegadaSimulada,
   operacion: controlOperacion,
   resumen,
   validacionManual,
 }: {
   sentido: "ENTRADA" | "SALIDA";
   vehiculoPresente: boolean | null;
+  idLlegadaSimulada?: string;
   operacion: ControlOperacionCarril;
   resumen: ReactNode;
   validacionManual: ReactNode;
@@ -45,7 +47,7 @@ export function CapturaCamara({
   const generacion = useRef(0);
   const solicitud = useRef<AbortController | null>(null);
   const ocupado = useRef(false);
-  const presenciaAtendida = useRef(false);
+  const presenciaAtendida = useRef<string | true | null>(null);
   const [automatica, setAutomatica] = useState(false);
   const [fase, setFase] = useState<"apagada" | "solicitando" | "activa">(
     "apagada",
@@ -60,18 +62,24 @@ export function CapturaCamara({
   const [archivo, setArchivo] = useState<File | null>(null);
   const operacion = sentido === "ENTRADA" ? "entrada" : "salida";
 
-  // Un sondeo fallido (null) no equivale a que el vehículo abandonó el carril.
+  // El sensor físico usa el paso de libre a ocupado. El simulador identifica
+  // cada llegada, aunque el carril siga ocupado entre dos capturas.
+  const presenciaActual =
+    vehiculoPresente === true ? (idLlegadaSimulada ?? true) : null;
+
   const comprobarCapturaAutomatica = useEffectEvent(() => {
-    if (vehiculoPresente === false) presenciaAtendida.current = false;
-    if (controlOperacion.origen === "manual" && vehiculoPresente === true)
-      presenciaAtendida.current = true;
+    if (vehiculoPresente === false && presenciaAtendida.current === true)
+      presenciaAtendida.current = null;
+    if (controlOperacion.origen === "manual" && presenciaActual !== null)
+      presenciaAtendida.current = presenciaActual;
     if (
       automatica &&
-      vehiculoPresente === true &&
+      presenciaActual !== null &&
+      presenciaActual !== presenciaAtendida.current &&
       fase === "activa" &&
       listo &&
-      !ocupado.current &&
-      !presenciaAtendida.current
+      controlOperacion.origen === null &&
+      !ocupado.current
     ) {
       void capturar();
     }
@@ -81,6 +89,7 @@ export function CapturaCamara({
     comprobarCapturaAutomatica();
   }, [
     vehiculoPresente,
+    presenciaActual,
     automatica,
     fase,
     listo,
@@ -170,7 +179,7 @@ export function CapturaCamara({
     if (!controlOperacion.iniciar("captura")) return;
     ocupado.current = true;
     // También cubre los envíos manuales para no duplicarlos automáticamente.
-    if (vehiculoPresente === true) presenciaAtendida.current = true;
+    if (presenciaActual !== null) presenciaAtendida.current = presenciaActual;
     const control = new AbortController();
     solicitud.current = control;
     const destino = sentido;
@@ -322,8 +331,8 @@ export function CapturaCamara({
         </label>
         <p id="ayuda-captura-automatica" className={estilos.nota}>
           Con la cámara activa se enviará una captura de {operacion} por presencia
-          detectada. Para una nueva captura automática, el sondeo debe confirmar
-          primero que el carril quedó libre. Los errores no se reintentan
+          detectada. Para probar otro vehículo con el simulador, vuelve a pulsar
+          «Simular llegada de vehículo». Los errores no se reintentan
           automáticamente.
         </p>
         <div className={estilos.cargaImagen}>

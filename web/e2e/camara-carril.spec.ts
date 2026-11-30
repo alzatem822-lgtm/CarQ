@@ -5,8 +5,12 @@ const imagenPng = Buffer.from(
   "base64",
 );
 
-async function controlarPresencia(page: Page, inicial = false) {
-  const sensor: { presente: boolean | null; consultas: number } = {
+async function controlarPresencia(page: Page, inicial = false, simulacionHabilitada = false) {
+  const sensor: {
+    presente: boolean | null;
+    consultas: number;
+    idLlegadaSimulada?: string;
+  } = {
     presente: inicial,
     consultas: 0,
   };
@@ -17,8 +21,9 @@ async function controlarPresencia(page: Page, inicial = false) {
       return;
     }
     await route.fulfill({ json: {
-      simulacionHabilitada: false,
+      simulacionHabilitada,
       vehiculoPresente: sensor.presente,
+      idLlegadaSimulada: sensor.idLlegadaSimulada,
       sentido: null,
       ultimaLectura: null,
       ultimoResultado: null,
@@ -390,6 +395,38 @@ test("CARQ-160: captura una vez por presencia, conserva destino y rearma al qued
   sensor.presente = true;
   await expect(page.getByText("Salida: Se requiere validación manual", { exact: true })).toBeVisible();
   expect(destinos).toEqual(["/carril/ingreso", "/carril/salida"]);
+});
+
+test("CARQ-379: captura cada nueva llegada simulada sin reiniciar la cámara", async ({ page }) => {
+  const sensor = await controlarPresencia(page, false, true);
+  let llegadas = 0;
+  let capturas = 0;
+  await page.route("**/carril/simulacion/llegada", (route) => {
+    sensor.presente = true;
+    sensor.idLlegadaSimulada = String(++llegadas);
+    return route.fulfill({ json: { vehiculoPresente: true } });
+  });
+  page.on("request", (peticion) => {
+    if (peticion.method() === "POST" && peticion.url().endsWith("/carril/salida"))
+      capturas++;
+  });
+
+  await page.goto("/carril");
+  await page.getByRole("radio", { name: /salida/i }).check();
+  await page.getByRole("button", { name: "Activar cámara" }).click();
+  await page.getByRole("checkbox", { name: "Captura automática al detectar vehículo" }).check();
+  const simular = page.getByRole("button", { name: "Simular llegada de vehículo" });
+
+  for (const esperadas of [1, 2, 3]) {
+    await simular.click();
+    await expect.poll(() => capturas).toBe(esperadas);
+    await expect(page.getByRole("button", { name: "Capturar salida" })).toBeEnabled();
+  }
+
+  const consultas = sensor.consultas;
+  await expect.poll(() => sensor.consultas).toBeGreaterThan(consultas + 1);
+  await expect(page.getByText("Vehículo presente en el carril", { exact: true })).toBeVisible();
+  expect(capturas).toBe(3);
 });
 
 test("CARQ-160: espera cámara y activación explícita aunque ya exista presencia", async ({ page }) => {

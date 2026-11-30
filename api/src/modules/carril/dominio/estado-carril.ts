@@ -20,6 +20,8 @@ export interface UltimaLectura {
  */
 export interface EstadoCarril {
   readonly vehiculoPresente: boolean;
+  /** Identifica cada llegada explícita del simulador, incluso con presencia activa. */
+  readonly idLlegadaSimulada?: string;
   readonly sentido: SentidoCarril | null;
   readonly ultimaLectura: UltimaLectura | null;
   readonly ultimoResultado: {
