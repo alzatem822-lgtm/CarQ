@@ -36,10 +36,15 @@ export class EstadoCarrilController {
   @ApiOkResponse({ type: EstadoCarrilRespuestaDto })
   @ApiErrores({ rol: 'OPERADOR' })
   async consultar(): Promise<EstadoCarrilRespuestaDto> {
+    const simulacionHabilitada =
+      this.configuracion.obtener('FUENTE_SENSOR') === 'simulado';
     return {
       ...(await this.consultarEstado.ejecutar()),
-      simulacionHabilitada:
-        this.configuracion.obtener('FUENTE_SENSOR') === 'simulado',
+      simulacionHabilitada,
+      ...(simulacionHabilitada &&
+      this.configuracion.obtener('LECTOR_PLACAS') === 'http'
+        ? { lecturaContinuaHabilitada: true as const }
+        : {}),
     };
   }
 }

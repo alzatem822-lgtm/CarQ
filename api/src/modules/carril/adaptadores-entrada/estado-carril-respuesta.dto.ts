@@ -40,13 +40,21 @@ export class EstadoCarrilRespuestaDto {
   })
   simulacionHabilitada!: boolean;
 
+  @ApiPropertyOptional({
+    example: true,
+    description:
+      'Habilita la lectura en vivo con OCR cuando se usa el sensor simulado.',
+  })
+  lecturaContinuaHabilitada?: true;
+
   @ApiProperty({ example: false })
   vehiculoPresente!: boolean;
 
   @ApiPropertyOptional({
     type: String,
     format: 'uuid',
-    description: 'Identificador de la última llegada registrada por el sensor simulado.',
+    description:
+      'Identificador de la última llegada registrada por el sensor simulado.',
   })
   idLlegadaSimulada?: string;
 

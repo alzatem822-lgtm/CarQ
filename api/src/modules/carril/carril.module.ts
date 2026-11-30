@@ -1,3 +1,4 @@
+import { LecturaCamaraController } from './adaptadores-entrada/lectura-camara.controller';
 import { SalidaController } from './adaptadores-entrada/salida.controller';
 import { LecturaManualController } from './adaptadores-entrada/lectura-manual.controller';
 import { ConfirmarLecturaManual } from './aplicacion/confirmar-lectura-manual';
@@ -56,6 +57,7 @@ type ResolverCarril = () => Promise<{ sedeId: number; carrilId: number }>;
     IngresoController,
     SalidaController,
     LecturaManualController,
+    LecturaCamaraController,
   ],
   providers: [
     {
