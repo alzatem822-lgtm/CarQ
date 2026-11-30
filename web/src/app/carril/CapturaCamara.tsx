@@ -32,11 +32,13 @@ export function CapturaCamara({
   vehiculoPresente,
   operacion: controlOperacion,
   resumen,
+  validacionManual,
 }: {
   sentido: "ENTRADA" | "SALIDA";
   vehiculoPresente: boolean | null;
   operacion: ControlOperacionCarril;
   resumen: ReactNode;
+  validacionManual: ReactNode;
 }) {
   const video = useRef<HTMLVideoElement>(null);
   const stream = useRef<MediaStream | null>(null);
@@ -253,119 +255,124 @@ export function CapturaCamara({
         </div>
         {error && <Alerta tono="peligro">{error}</Alerta>}
       </div>
-      <div className={estilos.visor}>
-        <video
-          ref={video}
-          className={estilos.videoCamara}
-          aria-label="Vista en vivo del carril"
-          autoPlay
-          muted
-          playsInline
-          hidden={fase === "apagada"}
-          onLoadedData={() => setListo(true)}
-          onEnded={() => {
-            apagar();
-            setError("La cámara se desconectó. Actívala de nuevo.");
-          }}
-        />
-        {fase === "apagada" && (
-          <p>Cámara apagada. Actívala para preparar una captura.</p>
-        )}
-        {fase === "solicitando" && (
-          <p role="status">Esperando acceso a la cámara…</p>
-        )}
-      </div>
-      <div className={estilos.controlesCamara}>
-        {fase === "apagada" ? (
+      <div className={estilos.fuenteCaptura}>
+        <div className={estilos.visor}>
+          <video
+            ref={video}
+            className={estilos.videoCamara}
+            aria-label="Vista en vivo del carril"
+            autoPlay
+            muted
+            playsInline
+            hidden={fase === "apagada"}
+            onLoadedData={() => setListo(true)}
+            onEnded={() => {
+              apagar();
+              setError("La cámara se desconectó. Actívala de nuevo.");
+            }}
+          />
+          {fase === "apagada" && (
+            <p>Cámara apagada. Actívala para preparar una captura.</p>
+          )}
+          {fase === "solicitando" && (
+            <p role="status">Esperando acceso a la cámara…</p>
+          )}
+        </div>
+        <div className={estilos.controlesCamara}>
+          {fase === "apagada" ? (
+            <button
+              type="button"
+              className="boton-secundario"
+              onClick={() => void activar()}
+            >
+              Activar cámara
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="boton-secundario"
+              disabled={enviando}
+              onClick={apagar}
+            >
+              Apagar cámara
+            </button>
+          )}
           <button
             type="button"
-            className="boton-secundario"
-            onClick={() => void activar()}
+            className="boton-primario"
+            disabled={
+              fase !== "activa" || !listo || controlOperacion.origen !== null
+            }
+            onClick={() => void capturar()}
           >
-            Activar cámara
+            {enviando ? "Procesando captura…" : `Capturar ${operacion}`}
           </button>
-        ) : (
-          <button
-            type="button"
-            className="boton-secundario"
-            disabled={enviando}
-            onClick={apagar}
-          >
-            Apagar cámara
-          </button>
-        )}
-        <button
-          type="button"
-          className="boton-primario"
-          disabled={
-            fase !== "activa" || !listo || controlOperacion.origen !== null
-          }
-          onClick={() => void capturar()}
-        >
-          {enviando ? "Procesando captura…" : `Capturar ${operacion}`}
-        </button>
+        </div>
       </div>
-      <label className={estilos.capturaAutomatica}>
-        <input
-          type="checkbox"
-          checked={automatica}
-          onChange={(evento) => setAutomatica(evento.target.checked)}
-          aria-describedby="ayuda-captura-automatica"
-        />
-        Captura automática al detectar vehículo
-      </label>
-      <p id="ayuda-captura-automatica" className={estilos.nota}>
-        Con la cámara activa se enviará una captura de {operacion} por presencia
-        detectada. Para una nueva captura automática, el sondeo debe confirmar
-        primero que el carril quedó libre. Los errores no se reintentan
-        automáticamente.
-      </p>
-      <div className={estilos.cargaImagen}>
-        <label htmlFor="imagen-alternativa">Imagen alternativa</label>
-        <p id="ayuda-imagen" className={estilos.nota}>
-          Si no puedes usar la cámara, selecciona una imagen JPEG, PNG o WebP de
-          hasta 5 MiB y confirma su envío.
+      {validacionManual}
+      <div className={estilos.opcionesCaptura}>
+        <label className={estilos.capturaAutomatica}>
+          <input
+            type="checkbox"
+            checked={automatica}
+            onChange={(evento) => setAutomatica(evento.target.checked)}
+            aria-describedby="ayuda-captura-automatica"
+          />
+          Captura automática al detectar vehículo
+        </label>
+        <p id="ayuda-captura-automatica" className={estilos.nota}>
+          Con la cámara activa se enviará una captura de {operacion} por presencia
+          detectada. Para una nueva captura automática, el sondeo debe confirmar
+          primero que el carril quedó libre. Los errores no se reintentan
+          automáticamente.
         </p>
-        <input
-          id="imagen-alternativa"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          aria-describedby="ayuda-imagen"
-          disabled={controlOperacion.origen !== null}
-          onChange={(evento) => {
-            const seleccionado = evento.target.files?.[0] ?? null;
-            setArchivo(null);
-            setError(null);
-            setResultado(null);
-            if (!seleccionado) return;
-            if (
-              !["image/jpeg", "image/png", "image/webp"].includes(
-                seleccionado.type,
-              )
-            ) {
-              setError("Selecciona una imagen JPEG, PNG o WebP.");
-              evento.target.value = "";
-              return;
-            }
-            if (
-              seleccionado.size === 0 ||
-              seleccionado.size > 5 * 1024 * 1024
-            ) {
-              setError("La imagen debe contener datos y no superar 5 MiB.");
-              evento.target.value = "";
-              return;
-            }
-            setArchivo(seleccionado);
-          }}
-        />
-        <button
-          type="button"
-          className="boton-secundario"
-          disabled={!archivo || controlOperacion.origen !== null}
-          onClick={() => archivo && void capturar(archivo)}
-        >
-          {enviando ? "Procesando imagen…" : `Enviar imagen para ${operacion}`}
-        </button>
+        <div className={estilos.cargaImagen}>
+          <label htmlFor="imagen-alternativa">Imagen alternativa</label>
+          <p id="ayuda-imagen" className={estilos.nota}>
+            Si no puedes usar la cámara, selecciona una imagen JPEG, PNG o WebP de
+            hasta 5 MiB y confirma su envío.
+          </p>
+          <input
+            id="imagen-alternativa"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            aria-describedby="ayuda-imagen"
+            disabled={controlOperacion.origen !== null}
+            onChange={(evento) => {
+              const seleccionado = evento.target.files?.[0] ?? null;
+              setArchivo(null);
+              setError(null);
+              setResultado(null);
+              if (!seleccionado) return;
+              if (
+                !["image/jpeg", "image/png", "image/webp"].includes(
+                  seleccionado.type,
+                )
+              ) {
+                setError("Selecciona una imagen JPEG, PNG o WebP.");
+                evento.target.value = "";
+                return;
+              }
+              if (
+                seleccionado.size === 0 ||
+                seleccionado.size > 5 * 1024 * 1024
+              ) {
+                setError("La imagen debe contener datos y no superar 5 MiB.");
+                evento.target.value = "";
+                return;
+              }
+              setArchivo(seleccionado);
+            }}
+          />
+          <button
+            type="button"
+            className="boton-secundario"
+            disabled={!archivo || controlOperacion.origen !== null}
+            onClick={() => archivo && void capturar(archivo)}
+          >
+            {enviando ? "Procesando imagen…" : `Enviar imagen para ${operacion}`}
+          </button>
+        </div>
       </div>
     </div>
   );

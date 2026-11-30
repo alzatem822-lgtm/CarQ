@@ -62,6 +62,14 @@ function LecturaCarril({
         vehiculoPresente={
           error || cargando ? null : (estado?.vehiculoPresente ?? null)
         }
+        validacionManual={
+          <PanelLecturaManual
+            key={sentido}
+            sentido={sentido}
+            sugerida={requiereManual ? (lectura?.placa ?? "") : ""}
+            operacion={operacionEnCurso}
+          />
+        }
         resumen={
           <>
             <dl
@@ -89,10 +97,9 @@ function LecturaCarril({
               </div>
             </dl>
             {requiereManual && (
-              <div className={estilos.avisoManual} role="status">
-                <InsigniaEstado estado="lecturaManual" />
-                <p>Revisa la placa antes de continuar.</p>
-              </div>
+              <p className={estilos.avisoManual} role="status">
+                Revisa la placa antes de continuar.
+              </p>
             )}
           </>
         }
@@ -279,18 +286,6 @@ export default function CarrilPage() {
           )}
         </div>
       </div>
-      <PanelLecturaManual
-        key={sentido}
-        sentido={sentido}
-        sugerida={
-          !error &&
-          estado?.requiereValidacionManual &&
-          estado.sentido === sentido
-            ? (estado.ultimaLectura?.placa ?? "")
-            : ""
-        }
-        operacion={operacionEnCurso}
-      />
     </div>
   );
 }

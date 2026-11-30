@@ -114,9 +114,60 @@ for (const viewport of [
     await expect(captura.getByText(/96\s*%/)).toBeInViewport();
     await expect(captura.locator("video")).toBeInViewport({ ratio: 1 });
     await expect(boton).toBeInViewport({ ratio: 1 });
+    await expect(captura.getByLabel("Placa del vehículo")).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(
+      captura.getByRole("button", { name: "Confirmar placa para entrada" }),
+    ).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => window.scrollY)).toBe(0);
   });
 }
+
+test("CARQ-379: corrige una placa de salida en móvil sin desplazar", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 760 });
+  let capturaProcesada = false;
+  await page.route("**/carril/estado", (route) =>
+    route.fulfill({
+      json: {
+        simulacionHabilitada: false,
+        vehiculoPresente: false,
+        sentido: capturaProcesada ? "SALIDA" : null,
+        ultimaLectura: capturaProcesada
+          ? { placa: "CAR379", confianza: 0.3, origen: "OCR" }
+          : null,
+        ultimoResultado: null,
+        barrera: { estado: "CERRADA", motivo: null },
+        requiereValidacionManual: capturaProcesada,
+      },
+    }),
+  );
+  await page.route("**/carril/salida", (route) => {
+    capturaProcesada = true;
+    return route.fulfill({
+      json: {
+        resultado: "REQUIERE_LECTURA_MANUAL",
+        motivo: "La confianza de lectura es baja",
+      },
+    });
+  });
+
+  await page.goto("/carril");
+  await page.getByRole("radio", { name: /salida/i }).check();
+  const captura = page.getByRole("region", { name: "Identifica el vehículo" });
+  await captura.getByRole("button", { name: "Activar cámara" }).click();
+  await captura.getByRole("button", { name: "Capturar salida" }).click();
+
+  const placa = captura.getByLabel("Placa del vehículo");
+  await expect(placa).toHaveValue("CAR379");
+  await expect(captura.getByText("Revisa la placa antes de continuar.")).toBeInViewport();
+  await expect(captura.locator("video")).toBeInViewport({ ratio: 1 });
+  await expect(placa).toBeInViewport({ ratio: 1 });
+  const confirmar = captura.getByRole("button", { name: "Confirmar placa para salida" });
+  await expect(confirmar).toBeInViewport({ ratio: 1 });
+  await expect(confirmar).toBeEnabled();
+  expect(await page.evaluate(() => window.scrollY)).toBe(0);
+});
 
 test("CARQ-157: captura JPEG multipart con JWT y destino según selector", async ({
   page,
