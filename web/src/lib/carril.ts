@@ -16,6 +16,7 @@ export function consultarOcupacionCarril(
 
 export interface EstadoCarril {
   readonly simulacionHabilitada: boolean;
+  readonly lecturaContinuaHabilitada?: boolean;
   readonly vehiculoPresente: boolean;
   readonly idLlegadaSimulada?: string;
   readonly sentido: "ENTRADA" | "SALIDA" | null;
@@ -59,23 +60,42 @@ export function confirmarLecturaManualCarril(
   });
 }
 
+export interface LecturaEnVivo {
+  readonly placa: string | null;
+  readonly confianza: number;
+}
+
 /** Envía la imagen sin fijar Content-Type: el navegador agrega el boundary. */
-export function procesarImagenCarril(
-  sentido: "ENTRADA" | "SALIDA",
-  imagen: Blob,
-  signal: AbortSignal,
-): Promise<NonNullable<EstadoCarril["ultimoResultado"]>> {
+function formularioImagen(imagen: Blob): FormData {
   const cuerpo = new FormData();
   cuerpo.append(
     "imagen",
     imagen,
     imagen instanceof File ? imagen.name : "captura.jpg",
   );
+  return cuerpo;
+}
+
+export function leerImagenCarril(
+  imagen: Blob,
+  signal: AbortSignal,
+): Promise<LecturaEnVivo> {
+  return peticion("/carril/lectura-camara", {
+    method: "POST",
+    body: formularioImagen(imagen),
+    signal,
+  });
+}
+export function procesarImagenCarril(
+  sentido: "ENTRADA" | "SALIDA",
+  imagen: Blob,
+  signal: AbortSignal,
+): Promise<NonNullable<EstadoCarril["ultimoResultado"]>> {
   return peticion(
     sentido === "ENTRADA" ? "/carril/ingreso" : "/carril/salida",
     {
       method: "POST",
-      body: cuerpo,
+      body: formularioImagen(imagen),
       signal,
     },
   );

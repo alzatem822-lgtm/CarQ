@@ -49,7 +49,11 @@ En el modo simulado puedes iniciar sesión como operador, usar **Carril** para r
 
 Las tarjetas son ficticias y el recibo es de demostración. Swagger publica `POST /pagos/tarjeta` y `GET /pagos/tarjeta/{referencia}` bajo **Caja**. Si hay que reenviar una solicitud, conserva el mismo UUID, cobro y tarjeta para recuperar el resultado original.
 
-Para usar el OCR real, configura `LECTOR_PLACAS=http` en `.env`, inicia el servicio con `docker compose --profile ocr up -d --build --wait lpr` y vuelve a ejecutar el comando de arranque. Para detener el MVP conservando el volumen de desarrollo usa `docker compose stop api web db redis mqtt`.
+Para usar el OCR real, configura `LECTOR_PLACAS=http` en `.env`, inicia el servicio con `docker compose --profile ocr up -d --build --wait lpr` y vuelve a ejecutar el comando de arranque.
+
+Con el sensor simulado y el OCR real, activa la cámara y marca **Lectura automática de placas** en Carril. La placa visible se actualiza al presentar otro vehículo. Usa **Capturar entrada** o **Capturar salida** para registrar la operación. Swagger documenta la lectura de fotogramas en `POST /carril/lectura-camara`.
+
+Para detener el MVP conservando el volumen de desarrollo usa `docker compose stop api web db redis mqtt`.
 
 ## Variables de entorno
 

@@ -397,6 +397,59 @@ test("CARQ-160: captura una vez por presencia, conserva destino y rearma al qued
   expect(destinos).toEqual(["/carril/ingreso", "/carril/salida"]);
 });
 
+test("CARQ-379: lee otra placa después de registrar una entrada y permite registrar la salida", async ({ page }) => {
+  let placaVisible: string | null = "ABC123";
+  let estadoPresente = false;
+  const operaciones: string[] = [];
+  await page.route("**/carril/estado", (route) =>
+    route.fulfill({ json: {
+      simulacionHabilitada: true,
+      lecturaContinuaHabilitada: true,
+      vehiculoPresente: estadoPresente,
+      sentido: estadoPresente ? "ENTRADA" : null,
+      ultimaLectura: estadoPresente ? { placa: "ABC123", confianza: 0.95, origen: "OCR" } : null,
+      ultimoResultado: null,
+      barrera: { estado: "CERRADA", motivo: null },
+      requiereValidacionManual: false,
+    } }),
+  );
+  await page.route("**/carril/lectura-camara", (route) =>
+    route.fulfill({ json: { placa: placaVisible, confianza: placaVisible ? 0.96 : 0 } }),
+  );
+  await page.route(/\/carril\/(ingreso|salida)$/, (route) => {
+    operaciones.push(new URL(route.request().url()).pathname);
+    estadoPresente = true;
+    return route.fulfill({ json: { resultado: "AUTORIZADO", motivo: "Registro completo" } });
+  });
+
+  await page.goto("/carril");
+  const lectura = page.getByRole("region", { name: "Identifica el vehículo" });
+  const campo = lectura.getByLabel("Placa del vehículo");
+  const visor = lectura.getByLabel("Vista en vivo del carril");
+  await lectura.getByRole("button", { name: "Activar cámara" }).click();
+  await lectura.getByRole("checkbox", { name: "Lectura automática de placas" }).check();
+  await expect(lectura.getByText("ABC123", { exact: true })).toBeVisible();
+  await expect(campo).toHaveValue("ABC123");
+  expect(operaciones).toEqual([]);
+
+  await lectura.getByRole("button", { name: "Capturar entrada" }).click();
+  await expect(lectura.getByText("Entrada: Registro completo")).toBeVisible();
+  placaVisible = null;
+  await expect(lectura.getByText("Buscando placa…")).toBeVisible();
+  await expect(campo).toHaveValue("");
+  expect(operaciones).toEqual(["/carril/ingreso"]);
+
+  await page.getByRole("radio", { name: /salida/i }).check();
+  placaVisible = "XYZ987";
+  await expect(visor).toBeVisible();
+  await expect(lectura.getByText("XYZ987", { exact: true })).toBeVisible();
+  await expect(campo).toHaveValue("XYZ987");
+  expect(operaciones).toEqual(["/carril/ingreso"]);
+  await lectura.getByRole("button", { name: "Capturar salida" }).click();
+  await expect(lectura.getByText("Salida: Registro completo")).toBeVisible();
+  expect(operaciones).toEqual(["/carril/ingreso", "/carril/salida"]);
+});
+
 test("CARQ-379: captura cada nueva llegada simulada sin reiniciar la cámara", async ({ page }) => {
   const sensor = await controlarPresencia(page, false, true);
   let llegadas = 0;
