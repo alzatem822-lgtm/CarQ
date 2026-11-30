@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from "react";
 import { Alerta } from "@/componentes/interfaz/Alerta";
+import { CapturaContinua } from "@/lib/captura-continua";
 import {
   leerImagenCarril,
   procesarImagenCarril,
@@ -62,6 +63,8 @@ export function CapturaCamara({
   const solicitud = useRef<AbortController | null>(null);
   const ocupado = useRef(false);
   const presenciaAtendida = useRef<string | true | null>(null);
+  const capturaContinua = useRef(new CapturaContinua());
+  const llegadaContinua = useRef<string | undefined>(undefined);
   const [automatica, setAutomatica] = useState(false);
   const [fase, setFase] = useState<"apagada" | "solicitando" | "activa">(
     "apagada",
@@ -88,6 +91,15 @@ export function CapturaCamara({
   const leerEnVivo = mostrarLecturaEnVivo && listo && controlOperacion.origen === null;
 
   const comprobarCapturaAutomatica = useEffectEvent(() => {
+    if (lecturaContinuaHabilitada) {
+      if (idLlegadaSimulada && idLlegadaSimulada !== llegadaContinua.current) {
+        llegadaContinua.current = idLlegadaSimulada;
+        capturaContinua.current.reiniciar();
+      }
+      if (controlOperacion.origen === "manual" && lecturaEnVivo?.placa)
+        capturaContinua.current.atender(lecturaEnVivo.placa, sentido);
+      return;
+    }
     if (vehiculoPresente === false && presenciaAtendida.current === true)
       presenciaAtendida.current = null;
     if (controlOperacion.origen === "manual" && presenciaActual !== null)
@@ -115,7 +127,25 @@ export function CapturaCamara({
     listo,
     enviando,
     controlOperacion.origen,
+    idLlegadaSimulada,
+    lecturaContinuaHabilitada,
   ]);
+
+  const procesarLecturaAutomatica = useEffectEvent(
+    async (imagen: Blob, lectura: LecturaEnVivo, destino: typeof sentido) => {
+      if (
+        destino !== sentido ||
+        !automatica ||
+        !lecturaContinuaHabilitada ||
+        fase !== "activa" ||
+        controlOperacion.origen !== null ||
+        ocupado.current
+      ) return;
+      capturaContinua.current.observar(lectura.placa);
+      if (lectura.placa && capturaContinua.current.pendiente(lectura.placa, destino))
+        await capturar(imagen, lectura);
+    },
+  );
 
   useEffect(
     () => () => {
@@ -144,6 +174,7 @@ export function CapturaCamara({
           if (!control.signal.aborted) {
             setLecturaEnVivo(lectura);
             setErrorEnVivo(null);
+            await procesarLecturaAutomatica(imagen, lectura, sentido);
           }
         } catch (fallo) {
           if (!control.signal.aborted) {
@@ -161,7 +192,7 @@ export function CapturaCamara({
       control.abort();
       clearTimeout(temporizador);
     };
-  }, [leerEnVivo]);
+  }, [leerEnVivo, sentido]);
 
   function apagar() {
     generacion.current++;
@@ -230,7 +261,10 @@ export function CapturaCamara({
     }
   }
 
-  async function capturar(imagenSeleccionada?: File) {
+  async function capturar(
+    imagenSeleccionada?: Blob,
+    lecturaPrevia?: LecturaEnVivo,
+  ) {
     const visor = video.current;
     if (ocupado.current) return;
     if (!imagenSeleccionada && (!visor || !listo || !stream.current?.active))
@@ -251,6 +285,15 @@ export function CapturaCamara({
       if (!origen) throw new Error("Video no disponible");
       const imagen = origen instanceof Blob ? origen : await capturarFotograma(origen);
       if (control.signal.aborted) return;
+      if (lecturaContinuaHabilitada) {
+        const lectura = lecturaPrevia ?? await leerImagenCarril(
+          imagen,
+          AbortSignal.any([control.signal, AbortSignal.timeout(7000)]),
+        );
+        if (control.signal.aborted) return;
+        if (lectura.placa)
+          capturaContinua.current.atender(lectura.placa, destino);
+      }
       const respuesta = await procesarImagenCarril(
         destino,
         imagen,
@@ -393,7 +436,7 @@ export function CapturaCamara({
         </label>
         <p id="ayuda-captura-automatica" className={estilos.nota}>
           {lecturaContinuaHabilitada
-            ? 'La placa se actualiza al cambiar el vehículo frente a la cámara. Usa «Capturar ' + operacion + '» para registrar la operación.'
+            ? 'La placa se actualiza continuamente. Dos lecturas consecutivas de la misma placa procesan la ' + operacion + ' una sola vez; la API valida cupos, lectura y cobros antes de ordenar la barrera. Las lecturas dudosas requieren confirmación manual.'
             : 'La cámara captura cuando recibe la señal de presencia. En el simulador, pulsa «Simular llegada de vehículo» por cada llegada.'}
         </p>
         <div className={estilos.cargaImagen}>

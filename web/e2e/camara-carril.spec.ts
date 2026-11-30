@@ -397,9 +397,10 @@ test("CARQ-160: captura una vez por presencia, conserva destino y rearma al qued
   expect(destinos).toEqual(["/carril/ingreso", "/carril/salida"]);
 });
 
-test("CARQ-379: lee otra placa después de registrar una entrada y permite registrar la salida", async ({ page }) => {
+test("CARQ-379: la lectura continua registra entrada y salida automáticamente y sigue leyendo", async ({ page }) => {
   let placaVisible: string | null = "ABC123";
   let estadoPresente = false;
+  let lecturas = 0;
   const operaciones: string[] = [];
   await page.route("**/carril/estado", (route) =>
     route.fulfill({ json: {
@@ -413,9 +414,10 @@ test("CARQ-379: lee otra placa después de registrar una entrada y permite regis
       requiereValidacionManual: false,
     } }),
   );
-  await page.route("**/carril/lectura-camara", (route) =>
-    route.fulfill({ json: { placa: placaVisible, confianza: placaVisible ? 0.96 : 0 } }),
-  );
+  await page.route("**/carril/lectura-camara", (route) => {
+    lecturas++;
+    return route.fulfill({ json: { placa: placaVisible, confianza: placaVisible ? 0.96 : 0 } });
+  });
   await page.route(/\/carril\/(ingreso|salida)$/, (route) => {
     operaciones.push(new URL(route.request().url()).pathname);
     estadoPresente = true;
@@ -430,10 +432,11 @@ test("CARQ-379: lee otra placa después de registrar una entrada y permite regis
   await lectura.getByRole("checkbox", { name: "Lectura automática de placas" }).check();
   await expect(lectura.getByText("ABC123", { exact: true })).toBeVisible();
   await expect(campo).toHaveValue("ABC123");
-  expect(operaciones).toEqual([]);
-
-  await lectura.getByRole("button", { name: "Capturar entrada" }).click();
   await expect(lectura.getByText("Entrada: Registro completo")).toBeVisible();
+  expect(operaciones).toEqual(["/carril/ingreso"]);
+  const anteriores = lecturas;
+  await expect.poll(() => lecturas, { timeout: 10000 }).toBeGreaterThan(anteriores + 2);
+  expect(operaciones).toEqual(["/carril/ingreso"]);
   placaVisible = null;
   await expect(lectura.getByText("Buscando placa…")).toBeVisible();
   await expect(campo).toHaveValue("");
@@ -444,10 +447,172 @@ test("CARQ-379: lee otra placa después de registrar una entrada y permite regis
   await expect(visor).toBeVisible();
   await expect(lectura.getByText("XYZ987", { exact: true })).toBeVisible();
   await expect(campo).toHaveValue("XYZ987");
-  expect(operaciones).toEqual(["/carril/ingreso"]);
-  await lectura.getByRole("button", { name: "Capturar salida" }).click();
   await expect(lectura.getByText("Salida: Registro completo")).toBeVisible();
   expect(operaciones).toEqual(["/carril/ingreso", "/carril/salida"]);
+});
+
+async function prepararLecturaAutomatica(page: Page) {
+  const circuito = {
+    placa: "ABC123" as string | null,
+    confianza: 0.96,
+    lecturas: 0,
+    operaciones: [] as string[],
+    resultado: "AUTORIZADO" as "AUTORIZADO" | "RECHAZADO" | "REQUIERE_LECTURA_MANUAL",
+    motivo: "Ingreso autorizado",
+    abierta: false,
+    procesada: false,
+    confirmaciones: 0,
+  };
+  await page.route("**/carril/estado", (route) => route.fulfill({ json: {
+    simulacionHabilitada: true,
+    lecturaContinuaHabilitada: true,
+    vehiculoPresente: circuito.procesada,
+    sentido: circuito.procesada ? "ENTRADA" : null,
+    ultimaLectura: circuito.procesada
+      ? { placa: "ABC123", confianza: circuito.confianza, origen: "OCR" }
+      : null,
+    ultimoResultado: circuito.procesada
+      ? { resultado: circuito.resultado, motivo: circuito.motivo }
+      : null,
+    barrera: { estado: circuito.abierta ? "ABIERTA" : "CERRADA", motivo: circuito.motivo },
+    requiereValidacionManual: circuito.procesada && circuito.resultado === "REQUIERE_LECTURA_MANUAL",
+  } }));
+  await page.route("**/carril/lectura-camara", (route) => {
+    circuito.lecturas++;
+    return route.fulfill({ json: { placa: circuito.placa, confianza: circuito.placa ? circuito.confianza : 0 } });
+  });
+  await page.route(/\/carril\/(ingreso|salida)$/, async (route) => {
+    expect(route.request().headers()["authorization"]).toBe("Bearer prueba-camara");
+    expect(route.request().headers()["content-type"]).toContain("multipart/form-data; boundary=");
+    expect(route.request().postDataBuffer()?.length).toBeGreaterThan(100);
+    circuito.operaciones.push(new URL(route.request().url()).pathname);
+    circuito.procesada = true;
+    circuito.abierta = circuito.resultado === "AUTORIZADO";
+    await route.fulfill({ json: { resultado: circuito.resultado, motivo: circuito.motivo } });
+  });
+  await page.route("**/carril/lectura-manual", (route) => {
+    circuito.confirmaciones++;
+    circuito.abierta = true;
+    circuito.resultado = "AUTORIZADO";
+    return route.fulfill({ json: { resultado: "AUTORIZADO", motivo: "Ingreso autorizado" } });
+  });
+  await page.goto("/carril");
+  const lectura = page.getByRole("region", { name: "Identifica el vehículo" });
+  await lectura.getByRole("button", { name: "Activar cámara" }).click();
+  await lectura.getByRole("checkbox", { name: "Lectura automática de placas" }).check();
+  return { circuito, lectura };
+}
+
+test("CARQ-379: abre con lectura automática autorizada sin confirmación y detecta el siguiente vehículo", async ({ page }) => {
+  const { circuito, lectura } = await prepararLecturaAutomatica(page);
+  await expect(lectura.getByText("Entrada: Ingreso autorizado")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Barrera del carril" }).getByText("Abierta", { exact: true })).toBeVisible();
+  expect(circuito.operaciones).toEqual(["/carril/ingreso"]);
+  expect(circuito.confirmaciones).toBe(0);
+  const antes = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(antes + 2);
+  expect(circuito.operaciones).toHaveLength(1);
+  circuito.placa = "XYZ987";
+  await expect(lectura.getByText("XYZ987", { exact: true })).toBeVisible();
+  await expect.poll(() => circuito.operaciones.length).toBe(2);
+  expect(circuito.confirmaciones).toBe(0);
+});
+
+test("CARQ-379: una lectura dudosa conserva la confirmación manual sin repetir operaciones", async ({ page }) => {
+  const { circuito, lectura } = await prepararLecturaAutomatica(page);
+  circuito.confianza = 0.3;
+  circuito.resultado = "REQUIERE_LECTURA_MANUAL";
+  circuito.motivo = "Se requiere validación manual";
+  await expect(lectura.getByText("Entrada: Se requiere validación manual")).toBeVisible();
+  expect(circuito.abierta).toBe(false);
+  const antes = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(antes + 2);
+  expect(circuito.operaciones).toHaveLength(1);
+  await lectura.getByRole("button", { name: "Confirmar placa para entrada" }).click();
+  await expect(lectura.getByText("Entrada autorizada: Ingreso autorizado")).toBeVisible();
+  const despues = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(despues + 1);
+  expect(circuito.confirmaciones).toBe(1);
+  expect(circuito.operaciones).toHaveLength(1);
+});
+
+test("CARQ-379: continúa leyendo sin reintentar una operación cuyo resultado es incierto", async ({ page }) => {
+  const { circuito, lectura } = await prepararLecturaAutomatica(page);
+  let liberar!: () => void;
+  const pendiente = new Promise<void>(resolve => { liberar = resolve; });
+  await page.route("**/carril/ingreso", async route => {
+    circuito.operaciones.push("/carril/ingreso");
+    await pendiente;
+    await route.fulfill({ status: 422, json: { codigo: "BARRERA_NO_DISPONIBLE", motivo: "La operación quedó registrada; no se confirmó la barrera" } });
+  });
+  await expect.poll(() => circuito.operaciones.length).toBe(1);
+  await expect(lectura.getByRole("button", { name: "Procesando captura…" })).toBeDisabled();
+  await expect(lectura.getByRole("button", { name: "Confirmar placa para entrada" })).toBeDisabled();
+  liberar();
+  await expect(lectura.getByText("La operación quedó registrada; no se confirmó la barrera", { exact: true })).toBeVisible();
+  const antes = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(antes + 2);
+  await lectura.getByRole("checkbox", { name: "Lectura automática de placas" }).uncheck();
+  await lectura.getByRole("checkbox", { name: "Lectura automática de placas" }).check();
+  const despues = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(despues + 1);
+  expect(circuito.operaciones).toHaveLength(1);
+});
+
+test("CARQ-379: una captura manual del fotograma no se duplica en la lectura continua", async ({ page }) => {
+  const { circuito, lectura } = await prepararLecturaAutomatica(page);
+  await expect(lectura.getByText("ABC123", { exact: true })).toBeVisible();
+  await lectura.getByRole("button", { name: "Capturar entrada" }).click();
+  await expect(lectura.getByText("Entrada: Ingreso autorizado")).toBeVisible();
+  const antes = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(antes + 2);
+  expect(circuito.operaciones).toHaveLength(1);
+});
+
+test("CARQ-379: la lectura automática conserva un rechazo de negocio y no confirma por sí sola", async ({ page }) => {
+  const { circuito, lectura } = await prepararLecturaAutomatica(page);
+  circuito.resultado = "RECHAZADO";
+  circuito.motivo = "Cupo lleno";
+  await expect(lectura.getByText("Entrada: Cupo lleno")).toBeVisible();
+  const antes = circuito.lecturas;
+  await expect.poll(() => circuito.lecturas, { timeout: 10000 }).toBeGreaterThan(antes + 2);
+  expect(circuito.abierta).toBe(false);
+  expect(circuito.operaciones).toHaveLength(1);
+  expect(circuito.confirmaciones).toBe(0);
+});
+
+test("CARQ-379: descarta una lectura pendiente al cambiar el sentido sin registrar una entrada vieja", async ({ page }) => {
+  let lecturas = 0;
+  let liberar!: () => void;
+  const pendiente = new Promise<void>(resolve => { liberar = resolve; });
+  const operaciones: string[] = [];
+  await page.route("**/carril/estado", route => route.fulfill({ json: {
+    simulacionHabilitada: true,
+    lecturaContinuaHabilitada: true,
+    vehiculoPresente: false,
+    sentido: null,
+    ultimaLectura: null,
+    ultimoResultado: null,
+    barrera: { estado: "CERRADA", motivo: null },
+    requiereValidacionManual: false,
+  } }));
+  await page.route("**/carril/lectura-camara", async route => {
+    if (++lecturas === 1) await pendiente;
+    await route.fulfill({ json: { placa: "ABC123", confianza: 0.96 } }).catch(() => {});
+  });
+  await page.route(/\/carril\/(ingreso|salida)$/, route => {
+    operaciones.push(new URL(route.request().url()).pathname);
+    return route.fulfill({ json: { resultado: "AUTORIZADO", motivo: "Salida autorizada" } });
+  });
+  await page.goto("/carril");
+  await page.getByRole("button", { name: "Activar cámara" }).click();
+  await page.getByRole("checkbox", { name: "Lectura automática de placas" }).check();
+  await expect.poll(() => lecturas).toBe(1);
+  await page.getByRole("radio", { name: /salida/i }).check();
+  await expect.poll(() => lecturas).toBeGreaterThan(1);
+  liberar();
+  await expect(page.getByText("Salida: Salida autorizada", { exact: true })).toBeVisible();
+  expect(operaciones).toEqual(["/carril/salida"]);
 });
 
 test("CARQ-379: captura cada nueva llegada simulada sin reiniciar la cámara", async ({ page }) => {

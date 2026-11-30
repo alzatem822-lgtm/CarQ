@@ -24,11 +24,17 @@ import { EstadoCarrilStore } from '../aplicacion/estado-carril.store';
 import { estadoCarrilInicial } from '../dominio/estado-carril';
 
 const SECRETO = 'carq-pruebas-fallos-ocr';
-describe('CARQ-90: fallos LPR no autorizan el carril', () => {
+describe('OCR HTTP: lectura continua, registro y fallos seguros del carril', () => {
   let db: DataSource;
   let app: INestApplication;
   let lpr: Server;
-  let fallo: 'http' | 'contrato' | 'sin-placa' | 'conexion';
+  let fallo:
+    | 'http'
+    | 'contrato'
+    | 'sin-placa'
+    | 'conexion'
+    | 'valida'
+    | 'baja-confianza';
   let llamadas: number;
   const barrera = {
     abrir: jest.fn(),
@@ -58,7 +64,11 @@ describe('CARQ-90: fallos LPR no autorizan el carril', () => {
         JSON.stringify(
           fallo === 'contrato'
             ? { placa: 'ABC123', confianza: 9 }
-            : { placa: null, confianza: 0 },
+            : fallo === 'valida'
+              ? { placa: 'ABC123', confianza: 0.96 }
+              : fallo === 'baja-confianza'
+                ? { placa: 'ABC123', confianza: 0.3 }
+                : { placa: null, confianza: 0 },
         ),
       );
     });
@@ -109,6 +119,55 @@ describe('CARQ-90: fallos LPR no autorizan el carril', () => {
     lpr?.closeAllConnections();
     if (lpr?.listening)
       await new Promise<void>((resolver) => lpr.close(() => resolver()));
+  });
+
+  it('CARQ-379: la lectura de cámara seguida del ingreso abre sin confirmación manual', async () => {
+    fallo = 'valida';
+    await request(app.getHttpServer())
+      .post('/carril/lectura-camara')
+      .auth(token(), { type: 'bearer' })
+      .attach('imagen', Buffer.from('imagen-prueba'), 'foto.png')
+      .expect(200, { placa: 'ABC123', confianza: 0.96 });
+    expect(await contar()).toEqual({ eventos: 0, estancias: 0, cobros: 0 });
+    expect(barrera.abrir).not.toHaveBeenCalled();
+    await request(app.getHttpServer())
+      .post('/carril/ingreso')
+      .auth(token(), { type: 'bearer' })
+      .attach('imagen', Buffer.from('imagen-prueba'), 'foto.png')
+      .expect(200, { resultado: 'AUTORIZADO', motivo: 'Ingreso autorizado' });
+    expect(llamadas).toBe(2);
+    expect(await contar()).toEqual({ eventos: 1, estancias: 1, cobros: 1 });
+    expect(barrera.abrir).toHaveBeenCalledTimes(1);
+    expect(barrera.denegar).not.toHaveBeenCalled();
+    expect(await app.get(EstadoCarrilStore).obtener()).toMatchObject({
+      requiereValidacionManual: false,
+      ultimaLectura: { placa: 'ABC123', confianza: 0.96, origen: 'OCR' },
+    });
+    expect(
+      (await db.query('SELECT origen, lectura_manual FROM evento'))[0],
+    ).toEqual({ origen: 'OCR', lectura_manual: false });
+  });
+
+  it('CARQ-379: la captura continua de baja confianza no abre ni crea una estancia', async () => {
+    fallo = 'baja-confianza';
+    await request(app.getHttpServer())
+      .post('/carril/lectura-camara')
+      .auth(token(), { type: 'bearer' })
+      .attach('imagen', Buffer.from('imagen-prueba'), 'foto.png')
+      .expect(200, { placa: 'ABC123', confianza: 0.3 });
+    await request(app.getHttpServer())
+      .post('/carril/ingreso')
+      .auth(token(), { type: 'bearer' })
+      .attach('imagen', Buffer.from('imagen-prueba'), 'foto.png')
+      .expect(200, {
+        resultado: 'REQUIERE_LECTURA_MANUAL',
+        motivo: 'Se requiere validación manual',
+      });
+    expect(await contar()).toEqual({ eventos: 1, estancias: 0, cobros: 0 });
+    expect(barrera.abrir).not.toHaveBeenCalled();
+    expect(await app.get(EstadoCarrilStore).obtener()).toMatchObject({
+      requiereValidacionManual: true,
+    });
   });
 
   it.each([
