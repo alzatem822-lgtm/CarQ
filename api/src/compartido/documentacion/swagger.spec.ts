@@ -4,6 +4,7 @@ import request from 'supertest';
 import { AuthController } from '../../modules/acceso/adaptadores-entrada/auth.controller';
 import { IniciarSesion } from '../../modules/acceso/aplicacion/iniciar-sesion';
 import { EmisorTokens } from '../../modules/acceso/aplicacion/emisor-tokens';
+import { Rol } from '../../modules/acceso/dominio/rol';
 import { CuposController } from '../../modules/configuracion/adaptadores-entrada/cupos.controller';
 import { UmbralController } from '../../modules/configuracion/adaptadores-entrada/umbral.controller';
 import { TarifasController } from '../../modules/configuracion/adaptadores-entrada/tarifas.controller';
@@ -20,10 +21,12 @@ import { configurarHttp } from '../configurar-http';
 describe('Publicación del contrato Swagger', () => {
   let app: INestApplication;
   let documento: ReturnType<typeof configurarHttp>;
+  const token = 'token-de-prueba';
+  const iniciarSesion = {
+    ejecutar: jest.fn().mockResolvedValue({ token, rol: Rol.OPERADOR }),
+  };
   beforeAll(async () => {
     const tokens = [
-      IniciarSesion,
-      EmisorTokens,
       ActualizarCupo,
       ActualizarUmbral,
       ActualizarTarifas,
@@ -42,6 +45,14 @@ describe('Publicación del contrato Swagger', () => {
       ],
       providers: [
         ...tokens.map((provide) => ({ provide, useValue: {} })),
+        { provide: IniciarSesion, useValue: iniciarSesion },
+        {
+          provide: EmisorTokens,
+          useValue: {
+            verificar: () =>
+              Promise.resolve({ nombre: 'operador', rol: Rol.OPERADOR }),
+          },
+        },
         {
           provide: 'ResolverSedeConfiguracion',
           useValue: () => Promise.resolve('1'),
@@ -129,6 +140,60 @@ describe('Publicación del contrato Swagger', () => {
     expect(json.status).toBe(200);
     expect(json.body.paths).toEqual(documento.paths);
     expect((await request(servidor).get('/docs-yaml')).status).toBe(200);
+  });
+  it('publica todas las operaciones con /api en la interfaz y los contratos nuevos', async () => {
+    const servidor = app.getHttpServer();
+    const json = await request(servidor).get('/api/docs-json').expect(200);
+    expect(json.body.paths).toEqual(
+      Object.fromEntries(
+        Object.entries(documento.paths).map(([ruta, operaciones]) => [
+          '/api' + ruta,
+          operaciones,
+        ]),
+      ),
+    );
+    const yaml = await request(servidor).get('/api/docs-yaml').expect(200);
+    expect(yaml.text).toContain('/api/auth/login:');
+    expect(yaml.text).toContain('/api/configuracion/franja:');
+    await request(servidor).get('/api/docs').expect(200);
+    const pagina = await request(servidor).get('/api/docs/').expect(200);
+    expect(pagina.text).toContain('swagger-ui');
+    await request(servidor).get('/api/docs/swagger-ui.css').expect(200);
+    await request(servidor).get('/api/docs/swagger-ui-bundle.js').expect(200);
+    for (const base of ['/docs', '/api/docs']) {
+      const js = await request(servidor)
+        .get(base + '/swagger-ui-init.js')
+        .expect(200);
+      expect(js.text).toContain('"/api/auth/login"');
+      expect(js.text).not.toContain('"/auth/login"');
+    }
+  });
+  it('acepta las rutas con /api y las anteriores con las mismas reglas HTTP', async () => {
+    const servidor = app.getHttpServer();
+    for (const prefijo of ['', '/api']) {
+      await request(servidor)
+        .post(prefijo + '/auth/login')
+        .send({ nombre: 'operador', contrasena: 'clave-de-prueba' })
+        .expect(200, { token, rol: 'OPERADOR' });
+      await request(servidor)
+        .post(prefijo + '/auth/login')
+        .send({ nombre: 'operador' })
+        .expect(400);
+      await request(servidor)
+        .get(prefijo + '/auth/sesion')
+        .expect(401);
+      await request(servidor)
+        .get(prefijo + '/auth/sesion')
+        .set('Authorization', 'Bearer ' + token)
+        .expect('Cache-Control', 'no-store')
+        .expect(200, { rol: 'OPERADOR' });
+    }
+    expect(iniciarSesion.ejecutar).toHaveBeenCalledTimes(2);
+    expect(iniciarSesion.ejecutar).toHaveBeenCalledWith(
+      'operador',
+      'clave-de-prueba',
+    );
+    await request(servidor).get('/api-invalida/auth/sesion').expect(404);
   });
   it('no conserva el token entre recargas de Swagger ni envía el contrato a un validador externo', async () => {
     const js = await request(app.getHttpServer()).get(

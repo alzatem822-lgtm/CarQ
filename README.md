@@ -31,7 +31,7 @@ node scripts/arrancar-local.mjs
 El comando crea `.env` a partir de `.env.example` si hace falta. Levanta PostgreSQL, Redis y Mosquitto, ejecuta las migraciones y carga los datos de demostración antes de levantar la API y el frontend. La primera construcción descarga las imágenes y dependencias.
 
 - [Frontend e inicio de sesión](http://localhost:3000/login)
-- [Swagger de la API](http://localhost:3001/docs)
+- [Swagger de la API](http://localhost:3001/api/docs)
 
 | Rol           | Usuario de prueba | Contraseña de prueba |
 | ------------- | ----------------- | -------------------- |
@@ -51,7 +51,7 @@ Las tarjetas son ficticias y el recibo es de demostración. Swagger publica `POS
 
 Para usar el OCR real, configura `LECTOR_PLACAS=http` en `.env`, inicia el servicio con `docker compose --profile ocr up -d --build --wait lpr` y vuelve a ejecutar el comando de arranque.
 
-Con el sensor simulado y el OCR real, activa la cámara y marca **Lectura automática de placas** en Carril. La placa visible se actualiza al presentar otro vehículo. Usa **Capturar entrada** o **Capturar salida** para registrar la operación. Swagger documenta la lectura de fotogramas en `POST /carril/lectura-camara`.
+Con el sensor simulado y el OCR real, activa la cámara y marca **Lectura automática de placas** en Carril. La placa visible se actualiza al presentar otro vehículo. Usa **Capturar entrada** o **Capturar salida** para registrar la operación. Swagger documenta la lectura de fotogramas en `POST /api/carril/lectura-camara`.
 
 Para detener el MVP conservando el volumen de desarrollo usa `docker compose stop api web db redis mqtt`.
 

@@ -67,4 +67,4 @@ compose(
 );
 
 console.log("CarQ: http://localhost:3000/login");
-console.log("Swagger: http://localhost:3001/docs");
+console.log("Swagger: http://localhost:3001/api/docs");

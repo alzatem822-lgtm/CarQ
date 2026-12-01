@@ -1,4 +1,5 @@
 import type { INestApplication } from '@nestjs/common';
+import type { NextFunction, Request, Response } from 'express';
 import helmet from 'helmet';
 import { configurarSwagger } from './documentacion/swagger';
 import { FiltroExcepciones } from './errores/filtro-excepciones';
@@ -11,5 +12,20 @@ export function configurarHttp(app: INestApplication, urlWeb: string) {
   app.enableCors(crearOpcionesCors(urlWeb));
   app.useGlobalFilters(new FiltroExcepciones());
   app.useGlobalPipes(crearPipeValidacion());
-  return configurarSwagger(app);
+  const prefijoApi = '/api';
+  const documento = configurarSwagger(app, prefijoApi);
+
+  // Los controladores existentes también reciben las solicitudes con /api.
+  app.use(
+    (solicitud: Request, _respuesta: Response, siguiente: NextFunction) => {
+      const [ruta] = solicitud.url.split('?', 1);
+      if (ruta === prefijoApi || ruta.startsWith(prefijoApi + '/')) {
+        const destino = solicitud.url.slice(prefijoApi.length);
+        solicitud.url = destino.startsWith('/') ? destino : '/' + destino;
+      }
+      siguiente();
+    },
+  );
+
+  return documento;
 }
