@@ -98,6 +98,20 @@ npm test
 
 El comando levanta PostgreSQL, Redis y Mosquitto de pruebas y el servicio OCR. Ejecuta unitarias de API, frontend y LPR, integración con servicios reales y los grupos de navegador de navegación, operador, Administración y Consulta. Devuelve un código distinto de cero si falla una etapa.
 
+La consola presenta diez secciones con su propósito, un `PASS` por cada prueba individual aprobada (incluidas las parametrizaciones) y un resumen con duración y recuento. En una terminal con color, `PASS` aparece en verde, `FAIL` en rojo y `SKIP` en amarillo. Las pruebas omitidas se distinguen de los fallos. Los registros completos de cada etapa quedan en `.carq-pruebas/<fecha>/`; los cuerpos HTTP y los errores provocados intencionalmente por los casos de prueba se consultan allí. Si una etapa falla, se detiene el recorrido y se muestra un diagnóstico breve. Estos archivos no se suben a Git y se adjuntan como artefacto cuando falla la suite en CI.
+
+Para ver también toda la salida técnica en vivo:
+
+```bash
+npm test -- --detallado
+```
+
+Para comprobar el lector de resultados del reporte sin iniciar servicios:
+
+```bash
+npm run test:reporte
+```
+
 Para detener los servicios de pruebas tras una ejecución usa `docker compose stop db_pruebas redis_pruebas mqtt_pruebas lpr`. Si también usas el OCR en el MVP, conserva `lpr` en ejecución.
 
 ## Verificar el arranque
