@@ -111,28 +111,32 @@ describe('GET /carril/estado', () => {
     },
   );
 
-  it('habilita la lectura en vivo con OCR y sensor simulado', async () => {
-    configuracion.obtener.mockImplementation((clave) =>
-      clave === 'LECTOR_PLACAS' ? 'http' : 'simulado',
-    );
-    await request(app.getHttpServer())
-      .get('/carril/estado')
-      .set('Authorization', 'Bearer operador')
-      .expect(200, {
-        ...estadoCarrilInicial(),
-        simulacionHabilitada: true,
-        lecturaContinuaHabilitada: true,
-      });
-  });
-
-  it('informa que la simulación no está habilitada con sensor MQTT', async () => {
-    configuracion.obtener.mockReturnValue('mqtt');
-    await request(app.getHttpServer())
-      .get('/carril/estado')
-      .set('Authorization', 'Bearer operador')
-      .expect(200, { ...estadoCarrilInicial(), simulacionHabilitada: false });
-    expect(configuracion.obtener).toHaveBeenCalledWith('FUENTE_SENSOR');
-  });
+  it.each([
+    ['simulado', 'http', true, true],
+    ['simulado', 'manual', true, false],
+    ['simulado', 'simulado', true, false],
+    ['mqtt', 'http', false, false],
+    ['mqtt', 'manual', false, false],
+    ['mqtt', 'simulado', false, false],
+  ] as const)(
+    'publica las capacidades con sensor %s y lector %s',
+    async (sensor, lector, simulacionHabilitada, lecturaContinuaHabilitada) => {
+      configuracion.obtener.mockImplementation((clave) =>
+        clave === 'LECTOR_PLACAS' ? lector : sensor,
+      );
+      await request(app.getHttpServer())
+        .get('/carril/estado')
+        .set('Authorization', 'Bearer operador')
+        .expect(200, {
+          ...estadoCarrilInicial(),
+          simulacionHabilitada,
+          ...(lecturaContinuaHabilitada
+            ? { lecturaContinuaHabilitada: true }
+            : {}),
+        });
+      expect(configuracion.obtener).toHaveBeenCalledWith('FUENTE_SENSOR');
+    },
+  );
 
   it('responde 500 si falla la lectura sin inventar un carril libre', async () => {
     jest
