@@ -2,6 +2,7 @@
   "name": "carq",
   "private": true,
   "scripts": {
-    "test": "node scripts/probar-todo.mjs"
+    "test": "node scripts/probar-todo.mjs",
+    "test:reporte": "node --test scripts/reporte-pruebas.test.mjs"
   }
 }
