@@ -22,22 +22,43 @@ export function ReciboTarjeta({ recibo }: { recibo: DatosRecibo }) {
 
   return (
     <section className={estilos.recibo} aria-labelledby="titulo-recibo">
-      <h2 id="titulo-recibo" ref={titulo} tabIndex={-1}>
-        Recibo de pago simulado
-      </h2>
-      <p className={estilos.importe}>
-        {monedaCaja.format(recibo.monto)} {recibo.moneda}
-      </p>
-      <p>Pago con tarjeta aprobado · Demostración de CarQ</p>
-      <dl className={estilos.detalle}>
+      <header className={estilos.reciboCabecera}>
+        <div className={estilos.reciboMarca} aria-label="CarQ">
+          <span className={estilos.reciboEmblema} aria-hidden="true">Q</span>
+          <div>
+            <span className={estilos.reciboLogotipo}>Car<span>Q</span></span>
+            <span className={estilos.reciboLema}>Control con precisión.</span>
+          </div>
+        </div>
+        <span className={estilos.reciboEstado}>Pago aprobado</span>
+      </header>
+      <div className={estilos.reciboTitulo}>
+        <span className={estilos.reciboEtiqueta}>Comprobante de pago</span>
+        <h2 id="titulo-recibo" ref={titulo} tabIndex={-1}>
+          Recibo de pago simulado
+        </h2>
+        <p>Servicio de parqueadero</p>
+      </div>
+      <dl className={estilos.reciboDatos}>
         {campos.map(([etiqueta, valor]) => (
-          <div key={etiqueta}>
+          <div key={etiqueta} className={etiqueta === "Referencia" ? estilos.reciboReferencia : undefined}>
             <dt>{etiqueta}</dt>
-            <dd>{valor}</dd>
+            <dd className={etiqueta === "Placa" ? estilos.reciboPlaca : undefined}>{valor}</dd>
           </div>
         ))}
       </dl>
-      <div className={estilos.acciones}>
+      <div className={estilos.reciboTotal}>
+        <div>
+          <span>Total pagado</span>
+          <small>Pago con tarjeta</small>
+        </div>
+        <p>{monedaCaja.format(recibo.monto)} <span>{recibo.moneda}</span></p>
+      </div>
+      <footer className={estilos.reciboPie}>
+        <p>Gracias por tu visita.</p>
+        <small>Pago simulado · Demostración de CarQ</small>
+      </footer>
+      <div className={`${estilos.acciones} ${estilos.reciboAcciones}`}>
         <button
           type="button"
           className="boton-secundario"
