@@ -1,5 +1,9 @@
 import type { INestApplication } from '@nestjs/common';
-import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import {
+  DocumentBuilder,
+  SwaggerModule,
+  type SwaggerCustomOptions,
+} from '@nestjs/swagger';
 
 export function crearDocumentoOpenApi(app: INestApplication) {
   const configuracion = new DocumentBuilder()
@@ -27,7 +31,7 @@ export function crearDocumentoOpenApi(app: INestApplication) {
         scheme: 'bearer',
         bearerFormat: 'JWT',
         description:
-          'Token obtenido en POST /auth/login. Introduce solo el token.',
+          'Token obtenido al iniciar sesión. Introduce solo el token.',
       },
       'sesion',
     )
@@ -54,11 +58,25 @@ export function crearDocumentoOpenApi(app: INestApplication) {
   return documento;
 }
 
-export function configurarSwagger(app: INestApplication) {
+export function configurarSwagger(app: INestApplication, prefijoApi: string) {
   const documento = crearDocumentoOpenApi(app);
-  SwaggerModule.setup('docs', app, documento, {
-    jsonDocumentUrl: '/docs-json',
-    yamlDocumentUrl: '/docs-yaml',
+  const documentoApi = {
+    ...documento,
+    info: {
+      ...documento.info,
+      description: documento.info.description?.replace(
+        'POST /auth/login',
+        'POST ' + prefijoApi + '/auth/login',
+      ),
+    },
+    paths: Object.fromEntries(
+      Object.entries(documento.paths).map(([ruta, operaciones]) => [
+        prefijoApi + ruta,
+        operaciones,
+      ]),
+    ),
+  };
+  const opciones: SwaggerCustomOptions = {
     customSiteTitle: 'CarQ · Documentación API',
     swaggerOptions: {
       persistAuthorization: false,
@@ -67,6 +85,10 @@ export function configurarSwagger(app: INestApplication) {
       tagsSorter: 'alpha',
       validatorUrl: null,
     },
-  });
+  };
+  SwaggerModule.setup(prefijoApi + '/docs', app, documentoApi, opciones);
+  SwaggerModule.setup('docs', app, documentoApi, { ...opciones, raw: false });
+  // Conserva el contrato original para clientes de los enlaces JSON y YAML anteriores.
+  SwaggerModule.setup('docs', app, documento, { ui: false });
   return documento;
 }
