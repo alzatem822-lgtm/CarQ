@@ -67,6 +67,9 @@ describe('API completa con PostgreSQL, bcrypt y JWT reales', () => {
     const entorno = validarEntorno({
       ...process.env,
       NODE_ENV: 'test',
+      FUENTE_SENSOR: 'simulado',
+      CONTROLADOR_BARRERA: 'simulado',
+      LECTOR_PLACAS: 'http',
       URL_BASE_DATOS: process.env.URL_BASE_DATOS_PRUEBAS,
       URL_REDIS: process.env.URL_REDIS_PRUEBAS,
       JWT_SECRETO: SECRETO_PRUEBA,
@@ -495,6 +498,9 @@ describe('API completa con PostgreSQL, bcrypt y JWT reales', () => {
       expect(await estado.obtener()).toEqual({
         ...estadoCarrilInicial(),
         vehiculoPresente: true,
+        idLlegadaSimulada: expect.stringMatching(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+        ),
       });
       await request(servidor())
         .post('/carril/simulacion/llegada')
@@ -523,7 +529,11 @@ describe('API completa con PostgreSQL, bcrypt y JWT reales', () => {
           .get('/carril/estado')
           .set('Authorization', `Bearer ${tokenOperador}`)
           .expect('Cache-Control', 'no-store')
-          .expect(200, { ...actual, simulacionHabilitada: true });
+          .expect(200, {
+            ...actual,
+            simulacionHabilitada: true,
+            lecturaContinuaHabilitada: true,
+          });
         duraciones.push(performance.now() - inicio);
       }
       const maximo = Math.max(...duraciones);
